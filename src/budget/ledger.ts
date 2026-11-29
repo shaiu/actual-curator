@@ -39,6 +39,25 @@ export function summarize(plan: Plan, snap: MonthSnapshot, totals: MonthTotals) 
 }
 
 /** On-budget, non-transfer rows with no category: in none of Actual's totals. Both figures are positive. */
+/**
+ * Where the month's budget came from, from the carry-over in to what is left, so nobody has to put it together from the
+ * totals. The steps add up to `leftOver`. No step pays the lines-above-income difference on its own.
+ */
+export function funding(s: ReturnType<typeof summarize>) {
+  const { lines, outside } = s.budgeted;
+  return {
+    linesAboveIncome: lines - s.income,
+    steps: [
+      { label: 'Carried in from the month before', amount: s.carryOverIn },
+      { label: 'Income this month', amount: s.income },
+      { label: "The month before's overspending", amount: s.lastMonthOverspent },
+      { label: outside < 0 ? "Moved back from outside the plan's lines" : "Budgeted outside the plan's lines", amount: 0 - outside },
+      { label: "Budgeted to the plan's lines", amount: 0 - lines },
+    ],
+    leftOver: s.carryOverOut,
+  };
+}
+
 export function uncategorized(rows: CuratorRow[], offbudget: Set<string>): { in: number; out: number } {
   const out = { in: 0, out: 0 };
   for (const r of rows) {

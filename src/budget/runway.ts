@@ -120,13 +120,14 @@ export function runway({ plan, snap, totals, past, currentRows, offbudget }: Run
   const sources = countedSources(plan).map(x => ({ source: x.name, amount: Math.round(x.expectedAmount * 100) }));
   const expectedIncome = sources.reduce((s, x) => s + x.amount, 0);
   const planGap = monthlyPlan - expectedIncome;
-  const atPlan = { income: expectedIncome, sources, gap: planGap, ...lasts(available, planGap, month) };
+  const estimate = { income: expectedIncome, sources, gap: planGap, ...lasts(available, planGap, month) };
 
   const notes: RunwayNote[] = [{ effect: 'less', text: "Spending outside the plan's lines is not in the monthly gap." }];
   const loose = [...past.map(p => p.rows), currentRows].reduce((s, rows) => s + uncategorized(rows, offbudget).out, 0);
   if (loose > 0) notes.push({ effect: 'less', text: 'Uncategorized spending is not deducted.', amount: loose });
   // The average is what the months paid, which can be far from what the plan expects: an irregular source, a payday that
   // slid over a month edge, a one-off extra. The direction follows the money, never the number of deposits.
+  const aboutRecent = new Set<RunwayNote>();
   const landed = past.flatMap(p => incomeStatus(plan, p.month, p.rows.filter(r => !offbudget.has(r.account))).landed);
   const averages = sourceAverages(plan, past, incomeIds, offbudget);
   countedSources(plan).forEach(s => {
@@ -135,8 +136,10 @@ export function runway({ plan, snap, totals, past, currentRows, offbudget }: Run
     if (Math.abs(average - expected) * 10 <= expected) return;
     const effect = average > expected ? 'less' as const : 'longer' as const;
     const deposits = landed.filter(l => l.source === s).length;
-    notes.push({ effect, text: `Income "${s.name}": the three averaged months give ${formatAmount(average)} a month (${deposits} deposit(s)); `
-      + `the plan expects ${formatAmount(expected)}. At the plan's amount the money would last ${effect}.` });
+    const note: RunwayNote = { effect, text: `Income "${s.name}": the three averaged months give ${formatAmount(average)} a month (${deposits} deposit(s)); `
+      + `the plan expects ${formatAmount(expected)}. At the plan's amount the money would last ${effect}.` };
+    aboutRecent.add(note);
+    notes.push(note);
   });
   // In none of Actual's totals, so not in the carry-over, even when it matches a source and so counts as landed.
   const waiting = uncategorized(currentRows, offbudget).in;
@@ -148,6 +151,9 @@ export function runway({ plan, snap, totals, past, currentRows, offbudget }: Run
   }
   if (snap.categories.some(c => !c.isIncome && c.balance > 0)) notes.push({ effect: 'longer', text: 'Money already in category balances is not counted.' });
   notes.push({ effect: 'always', text: "Each line counts at this month's planned amount and each income source at its expected amount every month, whatever months the plan gives them; budget_forecast follows the plan month by month. Savings outside Actual are not counted." });
+
+  // Each estimate carries its whole list, so no reader has to work out which notes are whose.
+  const atPlan = { ...estimate, notes: notes.filter(n => !aboutRecent.has(n)) };
 
   return {
     month, atPlan, status: recent.status, monthlyPlan, plannedLines, oneOffs, averageIncome, incomeMonths, gap, available,

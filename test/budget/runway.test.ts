@@ -305,7 +305,19 @@ test('atPlan: the same money and plan, with income at the expected amounts; the 
   const b = await run();
   expect(b).toMatchObject({ status: 'limited', averageIncome: m(400000), gap: m(60000), months: 12 });
   expect(b.atPlan).toEqual({ income: m(350000), sources: [{ source: 'Salary', amount: m(350000) }], gap: m(110000),
-    status: 'limited', months: 6.5, wholeMonths: 6, lastCoveredMonth: '2027-05' });
+    status: 'limited', months: 6.5, wholeMonths: 6, lastCoveredMonth: '2027-05', notes: expect.any(Array) });
+});
+
+test('atPlan: carries its own notes, every one but the source averages compared with the plan', async () => {
+  expecting(2000);
+  ctx.store.rows.push(row({ id: 'u1', date: '2026-11-02', amount: -250, importedPayee: 'Shop', payee: 'Shop' }));
+  const b = await run();
+  const aboutRecent = (n: any) => n.text.startsWith('Income "');
+  expect(b.notes.filter(aboutRecent)).toHaveLength(1);
+  expect(b.atPlan.notes).toEqual(b.notes.filter((n: any) => !aboutRecent(n)));
+  expect(b.atPlan.notes[0]).toEqual(ALWAYS_LESS);
+  expect(b.atPlan.notes).toContainEqual({ effect: 'less', text: 'Uncategorized spending is not deducted.', amount: m(250) });
+  expect(b.atPlan.notes.at(-1)).toEqual(ALWAYS);
 });
 
 test('atPlan: adds every counted source, to the agora, and leaves out a fixed transfer', async () => {

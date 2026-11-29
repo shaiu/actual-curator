@@ -5,7 +5,7 @@ import type { CuratorRow } from '../actual/types.ts';
 import { afford, earmarkViews, heldByLine, lineLabels, newEarmarkId, openEarmarks, yearEarmarked } from '../budget/afford.ts';
 import { addMonths, currentMonth, daysInMonth, jerusalemToday, monthsBetween, previousMonth } from '../budget/dates.ts';
 import { buildEvents, type BudgetEvent, type IncomeRow, incomeStatus } from '../budget/events.ts';
-import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
+import { dataMonth, funding, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
 import { dailyPace, type DailyPace, type Move, offPlan, type OffPlanLine, pace, type PaceLine, suggestMoves } from '../budget/pace.ts';
 import { availableFor, checkAccounts, checkPlan, fundingShortfall, overspendOf, PlanError, type Proposal, propose, proposalId, proposeCover } from '../budget/propose.ts';
 import { averagedMonthList, forecast, lineSchedule } from '../budget/forecast.ts';
@@ -354,9 +354,12 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     }
     const s = summarize(plan, await store.budgetMonth(month), await store.monthTotals(month));
     const split = (x: typeof s.budgeted) => ({ lines: money(x.lines), outside: money(x.outside), total: money(x.total) });
+    const f = funding(s);
     return c.json({ month, partial: month === current, carryOverIn: money(s.carryOverIn), income: money(s.income),
       lastMonthOverspent: money(s.lastMonthOverspent), budgeted: split(s.budgeted), spent: split(s.spent),
       toBudget: money(s.toBudget), heldForNextMonth: money(s.heldForNextMonth), carryOverOut: money(s.carryOverOut),
+      funding: { linesAboveIncome: money(f.linesAboveIncome), steps: f.steps.map(x => ({ ...x, amount: money(x.amount) })),
+        leftOver: money(f.leftOver) },
       uncategorized: await uncategorizedOf(month, await offBudgetIds()) });
   });
 
@@ -425,9 +428,11 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     if (!past) throw new ApiError(409, 'not_enough_history', `needs three complete months of data before ${month}`);
     const r = runway({ plan, snap, totals: await store.monthTotals(month), past, currentRows: await monthRowsAll(month),
       offbudget: await offBudgetIds() });
+    const noteMoney = (notes: typeof r.notes) =>
+      notes.map(({ amount, ...n }) => ({ ...n, ...(amount === undefined ? {} : { amount: money(amount) }) }));
     return c.json({ ...r, monthlyPlan: money(r.monthlyPlan),
       atPlan: { ...r.atPlan, income: money(r.atPlan.income), gap: money(r.atPlan.gap),
-        sources: r.atPlan.sources.map(s => ({ ...s, amount: money(s.amount) })) },
+        sources: r.atPlan.sources.map(s => ({ ...s, amount: money(s.amount) })), notes: noteMoney(r.atPlan.notes) },
       plannedLines: r.plannedLines.map(l => ({ ...l, monthly: money(l.monthly) })), averageIncome: money(r.averageIncome),
       incomeMonths: r.incomeMonths.map(x => ({ month: x.month, regular: x.regular.map(s => ({ ...s, amount: money(s.amount) })),
         regularTotal: money(x.regularTotal), other: money(x.other) })),
@@ -435,7 +440,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
       carryOver: { carryOverOut: money(r.carryOver.carryOverOut), negativeBalances: money(r.carryOver.negativeBalances),
         stillNeeded: money(r.carryOver.stillNeeded) },
       shortfall: r.shortfall === null ? null : money(r.shortfall),
-      notes: r.notes.map(({ amount, ...n }) => ({ ...n, ...(amount === undefined ? {} : { amount: money(amount) }) })) });
+      notes: noteMoney(r.notes) });
   });
 
   /** The inputs the forecast and afford share: this month's rows, the income averages and the open earmarks. */
