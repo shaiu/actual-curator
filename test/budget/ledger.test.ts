@@ -45,7 +45,7 @@ test('lineChanges: a move between lines, one leaving the lines, one with no line
   expect(lineChanges(entries, lines, '2026-11')).toEqual([
     { ...head, op: 'move', lines: [{ label: 'Needs / Groceries', change: -100 }, { label: 'Wants / Fun', change: 100 }], counterpart: null },
     { ...head, op: 'move', unconfirmed: true, lines: [{ label: 'Wants / Fun', change: 200 }], counterpart: "outside the plan's lines" },
-    { ...head, op: 'apply', lines: [{ label: 'Needs / Groceries', change: 500 }], counterpart: "outside the plan's lines" },
+    { ...head, op: 'apply', lines: [{ label: 'Needs / Groceries', change: 500 }], counterpart: "also changed categories outside the plan's lines" },
   ]);
   expect(lineChanges(entries, lines, '2026-11', 'groc').map(e => e.lines))
     .toEqual([[{ label: 'Needs / Groceries', change: -100 }], [{ label: 'Needs / Groceries', change: 500 }]]);

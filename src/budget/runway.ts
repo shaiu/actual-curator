@@ -13,19 +13,21 @@ export const countedSources = (plan: Plan): IncomeSource[] => plan.incomeSources
 
 export type RegularIncome = {
   regular: { source: string; amount: number }[]; regularTotal: number;
-  /** Income-category money that is not counted. Never averaged. */
+  /** Income-category money that is not counted, excluded categories left out. Never averaged. */
   other: number;
 };
 
 export function regularIncome(plan: Plan, rows: CuratorRow[], incomeCategoryIds: Set<string>, offbudget: Set<string>): RegularIncome {
   const bySource = new Map(countedSources(plan).map(s => [s, 0]));
   let other = 0;
+  // `other` can be one deposit, so an excluded category's money in it could show that category's own amount.
+  const excluded = new Set(plan.categories.filter(c => c.kind === 'excluded').map(c => c.categoryId));
   for (const r of rows) {
     if (offbudget.has(r.account)) continue;
     // A row takes the first source it matches, as incomeStatus does.
     const source = plan.incomeSources.find(s => matchIncome(s, r));
     if (source && bySource.has(source)) bySource.set(source, bySource.get(source)! + r.amount);
-    else if (r.category !== null && incomeCategoryIds.has(r.category)) other += r.amount;
+    else if (r.category !== null && incomeCategoryIds.has(r.category) && !excluded.has(r.category)) other += r.amount;
   }
   const regular = [...bySource].map(([s, amount]) => ({ source: s.name, amount }));
   return { regular, regularTotal: regular.reduce((s, x) => s + x.amount, 0), other };
@@ -111,7 +113,7 @@ export function runway({ plan, snap, totals, past, currentRows, offbudget }: Run
   for (const s of incomeStatus(plan, month, currentRows.filter(r => !offbudget.has(r.account))).expected) {
     if (!s.fixedTransfer) notes.push({ effect: 'longer', text: `Expected income "${s.name}" has not landed this month and is not counted.` });
   }
-  if (lines.some(l => l.cat.balance > 0)) notes.push({ effect: 'longer', text: 'Money already in category balances is not counted.' });
+  if (snap.categories.some(c => !c.isIncome && c.balance > 0)) notes.push({ effect: 'longer', text: 'Money already in category balances is not counted.' });
   notes.push({ effect: 'always', text: 'The plan and its income sources are used as saved: a line or source that has ended or not started counts as written. Savings outside Actual are not counted.' });
 
   return {
