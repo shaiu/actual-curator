@@ -92,8 +92,8 @@
     ],
     "outside": {
       "spentToDate": {
-        "amount": -220000,
-        "formatted": "-2200.00"
+        "amount": 50000,
+        "formatted": "500.00"
       }
     },
     "income": [

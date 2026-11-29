@@ -73,7 +73,7 @@ components:
         earmarkId: { type: string, example: "em-0123456789", description: "em- and ten hex digits" }
         label: { type: string }
         amount: { $ref: "#/components/schemas/Money" }
-        line: { type: string, nullable: true }
+        line: { type: [string, "null"] }
         source: { type: string, enum: [line, year] }
         expires: { type: string, format: date, description: "Last day it holds, in Jerusalem time" }
         closed: { type: object, description: "Present once closed", properties: { at: { type: string, format: date-time }, by: { type: string }, reason: { type: string, enum: [bought, cancelled] } } }
@@ -580,7 +580,7 @@ paths:
         Every money field is {amount, formatted}. earmarks lists the open earmarks. Syncs first.
       parameters: [{ name: year, in: query, schema: { type: string, example: "2026" } }]
       responses:
-        "200": { description: "OK: {year, partial, lines:[{categoryId,label,kind,planned,budgetedToDate,spentToDate,left}], outside:{spentToDate}, income:[{source,fixedTransfer,planned,toDate}], totals:{planned,budgetedToDate,spentToDate,left,incomePlanned,incomeToDate,plannedGap}, months:[{month,planned,budgeted|null,spent|null,incomePlanned,incomeLanded|null}], missingMonths, earmarks, notes}; amounts are Money" }
+        "200": { description: "OK: {year, partial, lines:[{categoryId,label,kind,planned,budgetedToDate,spentToDate,left}], outside:{spentToDate}, income:[{source,fixedTransfer,planned,toDate}], totals:{planned,budgetedToDate,spentToDate,left,incomePlanned,incomeToDate,plannedGap}, months:[{month,planned,budgeted|null,spent|null,incomePlanned,incomeLanded|null}], missingMonths, earmarks, notes:[string]}; amounts are Money; year notes are plain strings" }
         "400": { $ref: "#/components/responses/Error", description: "400 bad_year (year is not a four-digit year from the first transaction's year to next year) / too_many_rows" }
         "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
         "503": { $ref: "#/components/responses/Error" }
@@ -624,8 +624,7 @@ paths:
                   amount: { $ref: "#/components/schemas/Money" }
                   month: { type: string, example: "2026-11" }
                   line:
-                    type: object
-                    nullable: true
+                    type: [object, "null"]
                     properties:
                       categoryId: { type: string }
                       label: { type: string }
@@ -643,8 +642,7 @@ paths:
                         toLabel: { type: string }
                         amount: { $ref: "#/components/schemas/Money" }
                   year:
-                    type: object
-                    nullable: true
+                    type: [object, "null"]
                     description: Set on the year rung and when nothing covers the cost; null on the envelope and move rungs
                     properties:
                       lowest: { type: object, description: "{month, end}: the lowest month end of the forecast with the cost taken out" }
@@ -653,12 +651,12 @@ paths:
                       floor: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
                       room: { description: "Floor headroom after the cost; null with no floor", oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
                       reliesOn: { type: array, items: { type: object, properties: { source: { type: string }, amount: { $ref: "#/components/schemas/Money" } } } }
-                      atLowIncome: { type: boolean, nullable: true, description: "Whether it still holds on the low run; null when there is no low run or no floor" }
-                      withoutTransfer: { type: boolean, nullable: true, description: "Whether it still holds without fixed-transfer income; null with no floor" }
+                      atLowIncome: { type: [boolean, "null"], description: "Whether it still holds on the low run; null when there is no low run or no floor" }
+                      withoutTransfer: { type: [boolean, "null"], description: "Whether it still holds without fixed-transfer income; null with no floor" }
                       fromLine: { $ref: "#/components/schemas/Money", description: "The part of the cost the line pays itself" }
                   uncovered: { description: "How much of the cost nothing covers; set only when the status is not_covered", oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
                   earmarks: { type: array, items: { $ref: "#/components/schemas/EarmarkView" }, description: "The open earmarks the answer already took into account" }
-                  notes: { type: array, items: { type: object } }
+                  notes: { type: array, items: { type: string }, description: "Plain strings. /forecast and /runway notes are {effect, text} objects; these are not" }
         "400": { $ref: "#/components/responses/Error", description: "400 bad_request (amount) / bad_month / bad_category (not a line of this budget) / too_many_rows" }
         "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
         "500": { $ref: "#/components/responses/Error", description: "500 internal, including a damaged earmarks file" }
@@ -688,7 +686,7 @@ paths:
               properties:
                 amount: { type: number, exclusiveMinimum: 0, description: "Shekels, at most 2 decimals" }
                 label: { type: string, minLength: 1, maxLength: 80 }
-                categoryId: { type: string, nullable: true, description: "A line of the budget for source line; null for source year" }
+                categoryId: { type: [string, "null"], description: "A line of the budget for source line; null for source year" }
                 source: { type: string, enum: [line, year] }
                 moves: { type: array, description: "The moves of the afford answer being confirmed, in shekels; empty for an envelope or year yes", items: { type: object, required: [from, to, amount], properties: { from: { type: string }, to: { type: string }, amount: { type: number, exclusiveMinimum: 0 } } } }
                 by: { type: string }

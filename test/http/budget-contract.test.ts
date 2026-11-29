@@ -183,6 +183,8 @@ test('error-over_available', async () => {
 const planV2 = (over: object = {}) => ({ ...plan, version: 2, ...over }) as PlanInput;
 /** Nothing is free to budget and the rent is still to fund, so a cost has to come from the year rung. */
 const tightYear = () => ctx.store.totals.set('2026-11', { carryOverIn: 560000, income: 0, lastMonthOverspent: 0, budgeted: 280000, spent: 0, toBudget: 0 });
+/** Three months of salary at the planned amount, so the forecast's low run is a real one and not an empty-history average. */
+const salaryHistory = () => { ctx.store.rows = ['2026-08', '2026-09', '2026-10'].map(m => row({ id: `p${m}`, date: `${m}-10`, amount: 1500000, category: 'sal' })); };
 const earmarkBody = (over: object = {}) => ({ amount: 900, label: 'Fridge', categoryId: 'groc', source: 'line', moves: [{ from: 'fun', to: 'groc', amount: 100 }], by: 'alex', ...over });
 
 test('plan: a v2 plan with byMonth, until, a source with months and a floor', async () => {
@@ -201,8 +203,13 @@ test('plan: a v2 plan with byMonth, until, a source with months and a floor', as
   await expectFixture('plan', 'GET /v1/budget/plan', r, 200);
 });
 
-test('year', async () => {
+test('year: the month totals agree with the line rows, so everything outside the lines is not negative', async () => {
   savePlan();
+  // Each month's snapshot spends 200 on the lines; October's also spends 500 on the excluded category, which only shows as `outside`.
+  for (let m = 1; m <= 11; m++) {
+    const month = `2026-${String(m).padStart(2, '0')}`;
+    ctx.store.totals.set(month, { carryOverIn: 0, income: 0, lastMonthOverspent: 0, budgeted: 0, spent: month === '2026-10' ? 70000 : 20000, toBudget: 0 });
+  }
   await expectFixture('year', 'GET /v1/budget/year', await get('/year'), 200);
 });
 
@@ -235,6 +242,7 @@ test('afford-move: other lines cover the rest', async () => {
 test('afford-year: the year covers what the line does not, so the line has no leftAfter', async () => {
   savePlan(planV2({ floor: 5000 }));
   tightYear();
+  salaryHistory();
   const r = await get('/afford?amount=9000&categoryId=groc');
   const body = await r.clone().json() as { verdict: string; rung: string; line: { leftAfter: unknown }; year: { fromLine: unknown } };
   expect(body).toMatchObject({ verdict: 'yes', rung: 'year', line: { leftAfter: null } });
@@ -253,6 +261,7 @@ test('afford-no_floor: the year rung without a floor is unknown', async () => {
 test('afford-not_covered: nothing covers the cost', async () => {
   savePlan(planV2({ floor: 5000 }));
   tightYear();
+  salaryHistory();
   const r = await get('/afford?amount=90000');
   const body = await r.clone().json() as { uncovered: unknown };
   expect(body).toMatchObject({ verdict: 'no', rung: 'none', status: 'not_covered' });

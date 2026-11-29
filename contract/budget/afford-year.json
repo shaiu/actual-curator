@@ -53,7 +53,7 @@
           }
         }
       ],
-      "atLowIncome": false,
+      "atLowIncome": true,
       "withoutTransfer": true,
       "fromLine": {
         "amount": 80000,
