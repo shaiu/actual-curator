@@ -77,6 +77,16 @@ test('PUT plan: an unknown key is refused and named, not stripped; a bad byMonth
   expect(files.plan()?.categories[0]).toMatchObject({ byMonth: { '07': 3000.5 }, until: '2027-12' });
 });
 
+test('PUT plan: a misspelled key inside thresholds is refused and named', async () => {
+  const r = await put('/plan', { plan: { ...plan, thresholds: { watchPct: 15, watchPtc: 20 } }, by: 'a', why: 'b' });
+  expect(r.status).toBe(400);
+  const err = ((await r.json()) as { error: { code: string; message: string } }).error;
+  expect(err.code).toBe('bad_request');
+  expect(err.message).toContain('watchPtc');
+  expect(existsSync(join(dir, 'budget', 'plan.json'))).toBe(false);
+  expect((await put('/plan', { plan: { ...plan, thresholds: { watchPct: 20 } }, by: 'a', why: 'b' })).status).toBe(200);
+});
+
 test('propose: no plan -> 409 no_plan', async () => {
   const r = await get('/propose?month=2026-11');
   expect(r.status).toBe(409);

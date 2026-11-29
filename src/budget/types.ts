@@ -47,7 +47,7 @@ function buildPlanSchema(mode: Strictness) {
     months: z.array(calendarMonth).min(1).refine(m => new Set(m).size === m.length, 'months must be unique').optional(),
   });
 
-  const thresholdsSchema = z.object({
+  const thresholdsSchema = obj({
     watchPct: z.number().default(15),
     watchMin: z.number().default(150),
     offPct: z.number().default(10),
