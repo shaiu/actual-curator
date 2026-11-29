@@ -932,3 +932,237 @@ test('afford, forecast and year: a structurally damaged earmarks file is a 500, 
     expect(b.error.message, path).toContain('earmarks.json is damaged');
   }
 });
+
+// ---- earmarks: write ----
+
+const postBody = async (path: string, body: unknown, status = 200) => {
+  const r = await post(path, body);
+  expect(r.status, await r.clone().text()).toBe(status);
+  return await r.json() as any;
+};
+const NO_LONGER_FITS = 'the budget changed since this was offered; ask again';
+const bike = (over: object = {}) => ({ amount: 300, label: 'Bike', categoryId: 'groc', source: 'line', moves: [], by: 'shai', ...over });
+const journalLines = () => readFileSync(join(dir, 'budget', 'writes.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+/** The groceries line holds exactly 1000 shekels. */
+const groceriesHold1000 = () => {
+  const s = snapshot('2026-11');
+  Object.assign(s.categories.find(c => c.id === 'groc')!, { budgeted: 100000, spent: 0, balance: 100000 });
+  store.snaps.set('2026-11', s);
+};
+
+test('earmark: an envelope earmark is saved, and the next afford for the line has less available', async () => {
+  savePlan();
+  const r = await postBody('/earmarks', bike());
+  expect(r.moves).toEqual([]);
+  expect(r.earmark).toMatchObject({ label: 'Bike', amount: m(30000), line: 'Needs / Groceries', source: 'line', expires: '2026-12-04' });
+  expect(r.earmark.earmarkId).toMatch(/^em-[0-9a-f]{10}$/);
+  const saved = files.earmarks();
+  expect(saved).toEqual([{ earmarkId: r.earmark.earmarkId, createdAt: '2026-11-20T09:00:00.000Z', amount: 30000, label: 'Bike', categoryId: 'groc',
+    source: 'line', by: 'shai', expires: '2026-12-04' }]);
+  expect(store.writes).toEqual([]);
+  const a = await bodyOf('/afford?amount=100&categoryId=groc');
+  expect(a.line.available).toEqual(m(50000));
+  expect(a.earmarks).toHaveLength(1);
+  expect(store.syncs).toBeGreaterThanOrEqual(3);
+});
+
+test('earmark: two people confirm the same spare money in turn; the second gets 409 and the store holds one earmark', async () => {
+  savePlan();
+  groceriesHold1000();
+  const first = await postBody('/earmarks', bike({ amount: 600, by: 'shai' }));
+  const second = await postBody('/earmarks', bike({ amount: 600, label: 'Desk', by: 'inbal' }), 409);
+  expect(second).toEqual({ error: { code: 'no_longer_fits', message: NO_LONGER_FITS } });
+  expect(files.earmarks().map(e => e.earmarkId)).toEqual([first.earmark.earmarkId]);
+  expect(store.writes).toEqual([]);
+  const third = await bodyOf('/afford?amount=100&categoryId=groc');
+  expect(third.line.available).toEqual(m(40000));
+  expect(third.earmarks.map((e: any) => e.earmarkId)).toEqual([first.earmark.earmarkId]);
+});
+
+test('earmark: two confirms racing at once still give one yes and one 409', async () => {
+  savePlan();
+  groceriesHold1000();
+  const [a, b] = await Promise.all([post('/earmarks', bike({ amount: 600 })), post('/earmarks', bike({ amount: 600, label: 'Desk' }))]);
+  expect([a.status, b.status].sort()).toEqual([200, 409]);
+  expect(files.earmarks()).toHaveLength(1);
+});
+
+test('earmark: a move earmark writes every touched category in one setBudgeted call, journals each move, and stores the earmark', async () => {
+  savePlan();
+  const offered = await bodyOf('/afford?amount=900&categoryId=groc');
+  expect(offered.rung).toBe('move');
+  expect(offered.moves).toEqual([{ from: 'fun', fromLabel: 'Wants / Fun', to: 'groc', toLabel: 'Needs / Groceries', amount: m(10000) }]);
+  const r = await postBody('/earmarks', bike({ amount: 900, label: 'Fridge', moves: [{ from: 'fun', to: 'groc', amount: 100 }] }));
+  expect(store.writes).toEqual([{ month: '2026-11', amounts: { fun: 40000, groc: 110000 } }]);
+  expect(r.moves).toEqual([{ from: { label: 'Wants / Fun', balance: m(40000) }, to: { label: 'Needs / Groceries', balance: m(90000) }, amount: m(10000) }]);
+  expect(r.earmark).toMatchObject({ label: 'Fridge', amount: m(90000), line: 'Needs / Groceries' });
+  expect(files.earmarks()).toHaveLength(1);
+  const lines = journalLines();
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatchObject({ op: 'move', month: '2026-11', approvedBy: 'shai', from: 'fun', to: 'groc', amount: 10000, earmarkId: r.earmark.earmarkId });
+  expect(lines[0].outcome).toBeUndefined();
+  // /history shows it exactly like a manual move.
+  const h = await bodyOf('/history?month=2026-11');
+  expect(h.months.at(-1).changes).toEqual([{ at: expect.any(String), op: 'move', by: 'shai', unconfirmed: false,
+    lines: [{ label: 'Wants / Fun', change: m(-10000) }, { label: 'Needs / Groceries', change: m(10000) }], counterpart: null }]);
+  expect((await bodyOf('/afford?amount=100&categoryId=groc')).line.available).toEqual(m(0));
+});
+
+test('earmark: several moves are still one setBudgeted call, with each category netted', async () => {
+  files.savePlan({ ...plan, categories: [...plan.categories, { categoryId: 'misc', kind: 'variable', priority: 4, amount: 300 }] } as never, { by: 't', why: 't' }, PLAN_SAVED);
+  const s = snapshot('2026-11');
+  Object.assign(s.categories.find(c => c.id === 'misc')!, { budgeted: 30000, balance: 30000 });
+  store.snaps.set('2026-11', s);
+  const offered = await bodyOf('/afford?amount=1300&categoryId=groc');
+  expect(offered.rung).toBe('move');
+  expect(offered.moves.length).toBeGreaterThan(1);
+  const moves = offered.moves.map((x: any) => ({ from: x.from, to: x.to, amount: x.amount.amount / 100 }));
+  const r = await postBody('/earmarks', bike({ amount: 1300, moves: moves.reverse() }));
+  expect(store.writes).toHaveLength(1);
+  expect(r.moves).toHaveLength(moves.length);
+  expect(journalLines()).toHaveLength(moves.length);
+  const after = await store.budgetMonth('2026-11');
+  expect(after.categories.find(c => c.id === 'groc')!.budgeted).toBe(100000 + offered.moves.reduce((s: number, x: any) => s + x.amount.amount, 0));
+});
+
+test('earmark: moves that differ from the fresh rung, even by 10 shekels, are a 409 and nothing is written', async () => {
+  savePlan();
+  const ask = (moves: object[], over: object = {}) => postBody('/earmarks', bike({ amount: 900, moves, ...over }), 409);
+  for (const moves of [
+    [{ from: 'fun', to: 'groc', amount: 110 }], [{ from: 'fun', to: 'groc', amount: 90 }], [{ from: 'groc', to: 'fun', amount: 100 }],
+    [{ from: 'prot', to: 'groc', amount: 100 }], [{ from: 'fun', to: 'groc', amount: 100 }, { from: 'fun', to: 'groc', amount: 100 }], [],
+  ]) expect(await ask(moves), JSON.stringify(moves)).toEqual({ error: { code: 'no_longer_fits', message: NO_LONGER_FITS } });
+  // Moves posted against an envelope yes, or against a year earmark, are not accepted either.
+  await postBody('/earmarks', bike({ amount: 100, moves: [{ from: 'fun', to: 'groc', amount: 10 }] }), 409);
+  expect(store.writes).toEqual([]);
+  expect(files.earmarks()).toEqual([]);
+  expect(existsSync(join(dir, 'budget', 'writes.jsonl'))).toBe(false);
+});
+
+test('earmark: a year earmark lowers the forecast, needs a covered year rung, and takes no line', async () => {
+  savePlan();
+  store.totals.set('2026-11', { carryOverIn: 560000, income: 0, lastMonthOverspent: 0, budgeted: 280000, spent: 0, toBudget: 0 });
+  const trip = { amount: 1000, label: 'Trip', categoryId: null, source: 'year', moves: [], by: 'inbal' };
+  // No floor: the verdict is unknown, so it is not a yes to earmark.
+  expect((await postBody('/earmarks', trip, 409)).error.code).toBe('no_longer_fits');
+  files.savePlan({ ...plan, version: 2, floor: 5000 } as never, { by: 't', why: 't' }, PLAN_SAVED);
+  const before = (await bodyOf('/forecast')).base.months[0].end.amount;
+  const r = await postBody('/earmarks', trip);
+  expect(r.earmark).toMatchObject({ label: 'Trip', amount: m(100000), line: null, source: 'year' });
+  expect(r.moves).toEqual([]);
+  expect((await bodyOf('/forecast')).base.months[0].end.amount).toBe(before - 100000);
+  expect(store.writes).toEqual([]);
+  // A year cost the floor cannot hold is not earmarked.
+  expect((await postBody('/earmarks', { ...trip, amount: 90000 }, 409)).error.code).toBe('no_longer_fits');
+  expect(files.earmarks()).toHaveLength(1);
+});
+
+test('earmark: an excluded, an unplanned, an income and an unknown categoryId get one refusal, the afford one', async () => {
+  savePlan();
+  const raw = async (id: string) => {
+    const r = await post('/earmarks', bike({ categoryId: id }));
+    expect(r.status).toBe(400);
+    return await r.text();
+  };
+  const unknown = await raw('nope');
+  expect(JSON.parse(unknown)).toEqual({ error: { code: 'bad_category', message: 'not a line of this budget' } });
+  for (const id of ['biz', 'misc', 'sal', 'old']) expect(await raw(id), id).toBe(unknown);
+  const viaAfford = await get('/afford?amount=10&categoryId=biz');
+  expect(await viaAfford.text()).toBe(unknown);
+  expect(files.earmarks()).toEqual([]);
+});
+
+test('earmark: a body the route cannot read is a 400 bad_request and writes nothing', async () => {
+  savePlan();
+  const bad: [string, object][] = [
+    ['zero amount', bike({ amount: 0 })], ['negative amount', bike({ amount: -5 })], ['3 decimals', bike({ amount: 1.234 })],
+    ['blank label', bike({ label: '   ' })], ['81-character label', bike({ label: 'x'.repeat(81) })], ['no by', bike({ by: '' })],
+    ['bad source', bike({ source: 'both' })], ['move amount 3 decimals', bike({ moves: [{ from: 'fun', to: 'groc', amount: 1.234 }] })],
+    ['move amount 0', bike({ moves: [{ from: 'fun', to: 'groc', amount: 0 }] })],
+    ['line without a category', bike({ categoryId: null })],
+    ['year with a category', bike({ source: 'year' })],
+    ['expires in the past', bike({ expires: '2026-11-19' })], ['expires after today + 31', bike({ expires: '2026-12-22' })],
+    ['expires not a date', bike({ expires: '2026-02-30' })], ['expires wrong shape', bike({ expires: 'soon' })],
+  ];
+  for (const [name, body] of bad) expect((await postBody('/earmarks', body, 400)).error.code, name).toBe('bad_request');
+  expect(files.earmarks()).toEqual([]);
+  expect(store.writes).toEqual([]);
+});
+
+test('earmark: expires runs from today to today + 31 in Jerusalem, and defaults to today + 14', async () => {
+  savePlan();
+  expect((await postBody('/earmarks', bike({ amount: 10, expires: '2026-11-20' }))).earmark.expires).toBe('2026-11-20');
+  expect((await postBody('/earmarks', bike({ amount: 10, expires: '2026-12-21' }))).earmark.expires).toBe('2026-12-21');
+  expect((await postBody('/earmarks', bike({ amount: 10 }))).earmark.expires).toBe('2026-12-04');
+  // 22:30Z on the 20th is already the 21st in Jerusalem.
+  setNow(new Date('2026-11-20T22:30:00Z'));
+  await postBody('/earmarks', bike({ amount: 10, expires: '2026-11-20' }), 400);
+  expect((await postBody('/earmarks', bike({ amount: 10 }))).earmark.expires).toBe('2026-12-05');
+});
+
+test('earmark: no plan -> 409 no_plan; a failed sync -> 503 and nothing stored', async () => {
+  expect((await postBody('/earmarks', bike(), 409)).error.code).toBe('no_plan');
+  savePlan();
+  store.failSync = true;
+  expect((await postBody('/earmarks', bike(), 503)).error.code).toBe('sync_failed');
+  expect(files.earmarks()).toEqual([]);
+});
+
+test('earmark: an unconfirmed write journals every move as unconfirmed and stores no earmark', async () => {
+  savePlan();
+  store.failWrite = 'unconfirmed';
+  const r = await post('/earmarks', bike({ amount: 900, moves: [{ from: 'fun', to: 'groc', amount: 100 }] }));
+  expect(r.status).toBe(500);
+  const lines = journalLines();
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatchObject({ op: 'move', from: 'fun', to: 'groc', amount: 10000, approvedBy: 'shai', outcome: 'unconfirmed' });
+  expect(files.earmarks()).toEqual([]);
+});
+
+test('earmark: any other write failure journals nothing and stores no earmark', async () => {
+  savePlan();
+  store.failWrite = true;
+  expect((await post('/earmarks', bike({ amount: 900, moves: [{ from: 'fun', to: 'groc', amount: 100 }] }))).status).toBe(500);
+  expect(existsSync(join(dir, 'budget', 'writes.jsonl'))).toBe(false);
+  expect(files.earmarks()).toEqual([]);
+});
+
+test('earmark: a damaged earmarks file is a 500 and is not overwritten', async () => {
+  savePlan();
+  writeFileSync(join(dir, 'budget', 'earmarks.json'), '[{"earmarkId":"x"}]');
+  const b = await postBody('/earmarks', bike(), 500);
+  expect(b.error.message).toContain('earmarks.json is damaged');
+  expect(readFileSync(join(dir, 'budget', 'earmarks.json'), 'utf8')).toBe('[{"earmarkId":"x"}]');
+});
+
+test('earmark close: sets closed, frees the money, writes nothing to Actual, and a second close is 409', async () => {
+  savePlan();
+  const { earmark: e } = await postBody('/earmarks', bike());
+  const r = await postBody(`/earmarks/${e.earmarkId}/close`, { by: 'inbal', reason: 'bought' });
+  expect(r).toEqual({ earmark: { ...e, closed: { at: '2026-11-20T09:00:00.000Z', by: 'inbal', reason: 'bought' } } });
+  expect(files.earmarks()[0]!.closed).toEqual({ at: '2026-11-20T09:00:00.000Z', by: 'inbal', reason: 'bought' });
+  expect((await bodyOf('/afford?amount=100&categoryId=groc')).line.available).toEqual(m(80000));
+  expect(store.writes).toEqual([]);
+  const again = await postBody(`/earmarks/${e.earmarkId}/close`, { by: 'shai', reason: 'cancelled' }, 409);
+  expect(again.error.code).toBe('already_closed');
+  expect(files.earmarks()[0]!.closed!.by).toBe('inbal');
+});
+
+test('earmark close: an unknown id is 404 no_earmark; an expired earmark can still be closed; a bad body is 400', async () => {
+  savePlan();
+  expect((await postBody('/earmarks/em-ffffffffff/close', { by: 'a', reason: 'bought' }, 404)).error.code).toBe('no_earmark');
+  files.saveEarmarks([earmark({ expires: '2026-11-01' }), earmark({ earmarkId: 'em-aaaaaaaaaa' })]);
+  expect((await postBody('/earmarks/em-0123456789/close', { by: 'a', reason: 'cancelled' })).earmark.closed.reason).toBe('cancelled');
+  for (const body of [{}, { by: 'a' }, { reason: 'bought' }, { by: '', reason: 'bought' }, { by: 'a', reason: 'lost' }]) {
+    expect((await postBody('/earmarks/em-aaaaaaaaaa/close', body, 400)).error.code, JSON.stringify(body)).toBe('bad_request');
+  }
+  expect(files.earmarks()[1]!.closed).toBeUndefined();
+});
+
+test('earmark close: an earmark on a category that is no longer a line is closed without naming it', async () => {
+  savePlan();
+  files.saveEarmarks([earmark({ categoryId: 'biz' })]);
+  const r = await postBody('/earmarks/em-0123456789/close', { by: 'a', reason: 'bought' });
+  expect(r.earmark.line).toBeNull();
+  for (const secret of SECRETS) expect(JSON.stringify(r)).not.toContain(secret);
+});

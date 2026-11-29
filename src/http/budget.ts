@@ -2,7 +2,7 @@ import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { BudgetWriteUnconfirmedError } from '../actual/store.ts';
 import type { CuratorRow } from '../actual/types.ts';
-import { afford, earmarkViews, openEarmarks, yearEarmarked } from '../budget/afford.ts';
+import { afford, earmarkViews, lineLabels, newEarmarkId, openEarmarks, yearEarmarked } from '../budget/afford.ts';
 import { addMonths, currentMonth, daysInMonth, jerusalemToday, monthsBetween, previousMonth } from '../budget/dates.ts';
 import { buildEvents, type BudgetEvent, type IncomeRow, incomeStatus } from '../budget/events.ts';
 import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
@@ -11,7 +11,7 @@ import { availableFor, checkAccounts, checkPlan, fundingShortfall, PlanError, pr
 import { forecast, lineSchedule } from '../budget/forecast.ts';
 import { countedSources, runway, sourceAverages } from '../budget/runway.ts';
 import { yearView } from '../budget/year.ts';
-import { hasAgorotPrecision, type MonthSnapshot, type Plan, planInputSchema } from '../budget/types.ts';
+import { type Earmark, hasAgorotPrecision, type MonthSnapshot, type Plan, planInputSchema } from '../budget/types.ts';
 import { ApiError } from './errors.ts';
 import { money } from './format.ts';
 import type { ApiDeps } from './app.ts';
@@ -33,6 +33,17 @@ const moveBody = z.object({
   amount: shekels.refine(x => x > 0, 'must be > 0'), approvedBy: who,
 });
 const ackBody = z.object({ ids: z.array(z.string().min(1)) });
+const positive = shekels.refine(x => x > 0 && Number.isSafeInteger(Math.round(x * 100)), 'must be > 0');
+const earmarkBody = z.object({
+  amount: positive, label: z.string().trim().min(1).max(80), categoryId: z.string().min(1).nullable(), source: z.enum(['line', 'year']),
+  moves: z.array(z.object({ from: z.string().min(1), to: z.string().min(1), amount: positive })).default([]),
+  by: who, expires: z.string().optional(),
+});
+const closeBody = z.object({ by: who, reason: z.enum(['bought', 'cancelled']) });
+/** An earmark holds from today to at most this many days on; with no `expires` it holds this many. */
+const EARMARK_DEFAULT_DAYS = 14;
+const EARMARK_MAX_DAYS = 31;
+const NO_LONGER_FITS = 'the budget changed since this was offered; ask again';
 
 const HISTORY_MONTHS = 6;
 const HISTORY_NOTE = "Only applies and moves made through the curator have a change record; edits made in Actual's own screen do not.";
@@ -148,10 +159,12 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     for (const m of months) out.push((await store.budgetMonth(m)).toBudget);
     return out;
   };
-  /** The write may have landed even though Actual did not confirm it: leave a trace, then surface the error. */
-  const guardedWrite = async (month: string, amounts: Record<string, number>, entry: object): Promise<void> => {
+  /** The write may have landed even though Actual did not confirm it: leave a trace (one entry per change), then surface the error. */
+  const guardedWrite = async (month: string, amounts: Record<string, number>, entry: object | object[]): Promise<void> => {
     try { await store.setBudgeted(month, amounts); } catch (e) {
-      if (e instanceof BudgetWriteUnconfirmedError) budget.journal({ ...entry, outcome: 'unconfirmed' }, now());
+      if (e instanceof BudgetWriteUnconfirmedError) {
+        for (const x of Array.isArray(entry) ? entry : [entry]) budget.journal({ ...x, outcome: 'unconfirmed' }, now());
+      }
       throw e;
     }
   };
@@ -464,6 +477,92 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
       uncovered: a.uncovered === null ? null : money(a.uncovered),
       earmarks: a.earmarks.map(e => ({ ...e, amount: money(e.amount) })), notes: a.notes });
   });
+
+  /** One refusal for excluded, unplanned and unknown ids, so the answer never says which an id is. */
+  const needLine = (plan: Plan, categoryId: string | null): void => {
+    if (categoryId !== null && !lineIds(plan).has(categoryId)) throw new ApiError(400, 'bad_category', 'not a line of this budget');
+  };
+  const earmarkExpiry = (asked: string | undefined, today: string): string => {
+    const bad = () => new ApiError(400, 'bad_request', `expires: a date from ${today} to ${dayBefore(today, -EARMARK_MAX_DAYS)} as YYYY-MM-DD`);
+    if (asked === undefined) return dayBefore(today, -EARMARK_DEFAULT_DAYS);
+    const real = /^\d{4}-\d{2}-\d{2}$/.test(asked) && new Date(`${asked}T00:00:00Z`).toISOString().slice(0, 10) === asked;
+    if (!real || asked < today || asked > dayBefore(today, -EARMARK_MAX_DAYS)) throw bad();
+    return asked;
+  };
+  type Leg = { from: string; to: string; amount: number };
+  const moveKey = (x: Leg) => `${x.from}|${x.to}|${x.amount}`;
+  const sameMoves = (posted: Leg[], fresh: Leg[]): boolean => {
+    const a = posted.map(moveKey).sort();
+    const b = fresh.map(moveKey).sort();
+    return a.length === b.length && a.every((k, i) => k === b[i]);
+  };
+  const moneyEarmark = (e: ReturnType<typeof earmarkViews>[number]) => ({ ...e, amount: money(e.amount) });
+
+  // The yes is decided again here, under the write lock, against the earmarks already saved: two people who previewed the
+  // same spare money cannot both get a yes. Any difference from what was offered is a 409, never a partial write.
+  app.post(`${g}/earmarks`, c => exclusive(async () => {
+    const b = await body(c, earmarkBody);
+    needLine(needPlan(), b.categoryId);
+    if (b.source === 'line' ? b.categoryId === null : b.categoryId !== null) {
+      throw new ApiError(400, 'bad_request', b.source === 'line' ? 'a line earmark needs a categoryId' : 'a year earmark takes categoryId null');
+    }
+    const today = jerusalemToday(now());
+    const expires = earmarkExpiry(b.expires, today);
+    await freshSync(store);
+    const month = currentMonth(now());
+    const { plan, snap } = await load(month);
+    needLine(plan, b.categoryId);
+    const saved = budget.earmarks();
+    const amount = toMinor(b.amount);
+    const posted = b.moves.map(x => ({ from: x.from, to: x.to, amount: toMinor(x.amount) }));
+    const a = afford({ ...await forecastBase(month, snap, plan), today, earmarks: openEarmarks(saved, today), amount, month, categoryId: b.categoryId });
+    const accepted = b.source === 'year'
+      ? posted.length === 0 && a.rung === 'year' && a.status === 'covered'
+      : posted.length === 0 ? a.rung === 'envelope' : a.rung === 'move' && sameMoves(posted, a.moves);
+    if (!accepted) throw new ApiError(409, 'no_longer_fits', NO_LONGER_FITS);
+
+    const byId = new Map(snap.categories.map(x => [x.id, x]));
+    const delta = new Map<string, number>();
+    for (const x of posted) {
+      delta.set(x.from, (delta.get(x.from) ?? 0) - x.amount);
+      delta.set(x.to, (delta.get(x.to) ?? 0) + x.amount);
+    }
+    const amounts = Object.fromEntries([...delta].map(([id, d]) => [id, byId.get(id)!.budgeted + d]));
+    const earmark: Earmark = { earmarkId: newEarmarkId(), createdAt: now().toISOString(), amount, label: b.label, categoryId: b.categoryId,
+      source: b.source, by: b.by, expires };
+    const entries = posted.map(x => ({ op: 'move', month, approvedBy: b.by, from: x.from, to: x.to, amount: x.amount,
+      amounts: { [x.from]: amounts[x.from]!, [x.to]: amounts[x.to]! }, earmarkId: earmark.earmarkId }));
+    if (posted.length) {
+      await guardedWrite(month, amounts, entries);
+      for (const e of entries) budget.journal(e, now());
+    }
+    budget.saveEarmarks([...saved, earmark]);
+    await push();
+    const balance = new Map(snap.categories.map(x => [x.id, x.balance]));
+    const shown = posted.map(x => {
+      balance.set(x.from, balance.get(x.from)! - x.amount);
+      balance.set(x.to, balance.get(x.to)! + x.amount);
+      return { from: { label: byId.get(x.from)!.label, balance: money(balance.get(x.from)!) },
+        to: { label: byId.get(x.to)!.label, balance: money(balance.get(x.to)!) }, amount: money(x.amount) };
+    });
+    return c.json({ earmark: moneyEarmark(earmarkViews([earmark], lineLabels(plan, snap))[0]!), moves: shown });
+  }));
+
+  // Closing frees the money again. It writes nothing to Actual, and an expired earmark can still be closed.
+  app.post(`${g}/earmarks/:id/close`, c => exclusive(async () => {
+    const b = await body(c, closeBody);
+    const saved = budget.earmarks();
+    const found = saved.find(e => e.earmarkId === c.req.param('id'));
+    if (!found) throw new ApiError(404, 'no_earmark', 'no earmark with that id');
+    if (found.closed) throw new ApiError(409, 'already_closed', 'this earmark is already closed');
+    const closed = { at: now().toISOString(), by: b.by, reason: b.reason };
+    budget.saveEarmarks(saved.map(e => (e === found ? { ...e, closed } : e)));
+    await push();
+    // The line's label comes from the plan and a snapshot; closing never waits on the plan being current.
+    const plan = budget.plan();
+    const labels = plan ? lineLabels(plan, await store.budgetMonth(currentMonth(now()))) : new Map<string, string>();
+    return c.json({ earmark: { ...moneyEarmark(earmarkViews([found], labels)[0]!), closed } });
+  }));
 
   app.get(`${g}/status`, async c => {
     const month = monthParam(c);
