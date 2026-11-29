@@ -17,17 +17,29 @@ export type RegularIncome = {
   other: number;
 };
 
+/** A row takes the first source it matches, as incomeStatus does. */
+const sourceOf = (plan: Plan, r: CuratorRow): IncomeSource | undefined => plan.incomeSources.find(s => matchIncome(s, r));
+
+/** What each source took from `rows` (one month's, or any set), in the plan's order, a fixed transfer included. Off-budget rows are left out. */
+export function sourceTotals(plan: Plan, rows: CuratorRow[], offbudget: Set<string>): { source: string; fixedTransfer: boolean; amount: number }[] {
+  const by = new Map(plan.incomeSources.map(s => [s, 0]));
+  for (const r of rows) {
+    if (offbudget.has(r.account)) continue;
+    const source = sourceOf(plan, r);
+    if (source) by.set(source, by.get(source)! + r.amount);
+  }
+  return [...by].map(([s, amount]) => ({ source: s.name, fixedTransfer: s.fixedTransfer === true, amount }));
+}
+
 export function regularIncome(plan: Plan, rows: CuratorRow[], incomeCategoryIds: Set<string>, offbudget: Set<string>): RegularIncome {
-  const bySource = new Map(countedSources(plan).map(s => [s, 0]));
+  const regular = sourceTotals(plan, rows, offbudget).filter(t => !t.fixedTransfer).map(t => ({ source: t.source, amount: t.amount }));
   let other = 0;
   for (const r of rows) {
     if (offbudget.has(r.account)) continue;
-    // A row takes the first source it matches, as incomeStatus does.
-    const source = plan.incomeSources.find(s => matchIncome(s, r));
-    if (source && bySource.has(source)) bySource.set(source, bySource.get(source)! + r.amount);
-    else if (r.category !== null && incomeCategoryIds.has(r.category)) other += r.amount;
+    // A fixed transfer is not counted, so it falls through to `other` like a row that fits no source.
+    const source = sourceOf(plan, r);
+    if ((!source || source.fixedTransfer) && r.category !== null && incomeCategoryIds.has(r.category)) other += r.amount;
   }
-  const regular = [...bySource].map(([s, amount]) => ({ source: s.name, amount }));
   return { regular, regularTotal: regular.reduce((s, x) => s + x.amount, 0), other };
 }
 

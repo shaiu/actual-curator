@@ -499,6 +499,20 @@ paths:
         "400": { $ref: "#/components/responses/Error", description: "400 too_many_rows" }
         "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
         "503": { $ref: "#/components/responses/Error" }
+  /v1/budget/year:
+    get:
+      summary: |
+        The plan's year: for each line what the year plans, what was budgeted and spent to date and what is left
+        (left = planned - spentToDate); everything outside the lines as one combined spentToDate; each income source
+        planned against landed; plannedGap is planned lines less planned income. Months after the current one are the
+        plan's schedule at plan. A past month with no data plans 0 and is listed in missingMonths. year is a four-digit
+        year from the first transaction's year to next year, default the current year (else 400 bad_year). Syncs first.
+      parameters: [{ name: year, in: query, schema: { type: string, example: "2026" } }]
+      responses:
+        "200": { description: "OK: {year, partial, lines:[{categoryId,label,kind,planned,budgetedToDate,spentToDate,left}], outside:{spentToDate}, income:[{source,fixedTransfer,planned,toDate}], totals:{planned,budgetedToDate,spentToDate,left,incomePlanned,incomeToDate,plannedGap}, months:[{month,planned,budgeted|null,spent|null,incomePlanned,incomeLanded|null}], missingMonths, earmarks, notes}; amounts are Money" }
+        "400": { $ref: "#/components/responses/Error", description: "400 bad_year / too_many_rows" }
+        "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/budget/status:
     get:
       summary: |

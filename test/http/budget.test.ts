@@ -710,3 +710,96 @@ test('forecast: fewer than three months of history still answers, with no low ru
   expect(f.base.months).toHaveLength(13);
   for (const secret of SECRETS) expect(JSON.stringify(f)).not.toContain(secret);
 });
+
+test('year: no plan -> 409 no_plan', async () => {
+  expect((await bodyOf('/year', 409)).error.code).toBe('no_plan');
+});
+
+test('year: a year outside the data and next year is refused with bad_year; the year is checked as text', async () => {
+  savePlan();
+  for (const y of ['1999', '2025', '2028', 'abc', '26', '2026-11']) {
+    const b = await bodyOf(`/year?year=${y}`, 400);
+    expect(b.error.code, y).toBe('bad_year');
+  }
+  expect((await get('/year?year=2027')).status).toBe(200);
+  expect((await get('/year?year=2026')).status).toBe(200);
+});
+
+test('year: the first transaction sets the earliest year', async () => {
+  savePlan();
+  store.firstMonth = '2025-09';
+  expect((await get('/year?year=2025')).status).toBe(200);
+  expect((await bodyOf('/year?year=2024', 400)).error.code).toBe('bad_year');
+});
+
+test('year: the default is the current year; to-date sums the data months and December comes from the plan', async () => {
+  savePlan();
+  store.firstMonth = '2026-01';
+  store.totals.set('2026-10', { carryOverIn: 0, income: 0, lastMonthOverspent: 0, budgeted: 180000, spent: 70000, toBudget: 0 });
+  const y = await bodyOf('/year');
+  expect(y.year).toBe('2026');
+  expect(y.partial).toBe(true);
+  expect(y.missingMonths).toEqual([]);
+  const groc = y.lines.find((l: any) => l.categoryId === 'groc');
+  // 11 months of data (01-11), each snapshot budgets 100000 and spends 20000; December is planned at 100000.
+  expect(groc).toEqual({ categoryId: 'groc', label: 'Needs / Groceries', kind: 'variable', planned: m(1200000), budgetedToDate: m(1100000),
+    spentToDate: m(220000), left: m(980000) });
+  expect(y.months).toHaveLength(12);
+  expect(y.months[11]).toMatchObject({ month: '2026-12', budgeted: null, spent: null, incomeLanded: null });
+  // Each month's snapshot budgets groceries 100000, fun 50000 and insurance 30000; the excluded category is not a line.
+  expect(y.months[0]).toMatchObject({ month: '2026-01', budgeted: m(180000), spent: m(20000) });
+  expect(y.notes[0]).toContain('assume each month is funded at plan');
+  expect(y.earmarks).toEqual([]);
+  expect(y.totals.plannedGap).toEqual(m(y.totals.planned.amount - y.totals.incomePlanned.amount));
+});
+
+test('year: lines plus outside add up to the totals Actual reports over the data months, and an excluded category stays out of the body', async () => {
+  savePlan();
+  store.totals.set('2026-10', { carryOverIn: 0, income: 0, lastMonthOverspent: 0, budgeted: 0, spent: 70000, toBudget: 0 });
+  const y = await bodyOf('/year');
+  // Only 2026-10 has a nonzero Actual total (70000); the lines spent 20000 in that month and every other data month.
+  const lineSpent = y.totals.spentToDate.amount;
+  expect(lineSpent).toBe(11 * 20000);
+  expect(lineSpent + y.outside.spentToDate.amount).toBe(70000);
+  const text = JSON.stringify(y);
+  for (const secret of SECRETS) expect(text).not.toContain(secret);
+});
+
+test('year: income lists every source, the landed amount and the plan', async () => {
+  savePlan();
+  store.rows = ['2026-09', '2026-10'].map(month => row({ id: `p${month}`, date: `${month}-10`, amount: 1500000, category: 'sal' }));
+  const y = await bodyOf('/year');
+  expect(y.income).toEqual([{ source: 'Salary', fixedTransfer: false, planned: m(12 * 1500000), toDate: m(2 * 1500000) }]);
+  expect(y.months[8].incomeLanded).toEqual(m(1500000));
+  expect(y.months[0].incomeLanded).toEqual(m(0));
+});
+
+test('year: next year is planned in full from the current snapshot and has nothing budgeted yet', async () => {
+  savePlan();
+  const y = await bodyOf('/year?year=2027');
+  expect(y.year).toBe('2027');
+  expect(y.partial).toBe(true);
+  expect(y.missingMonths).toEqual([]);
+  expect(y.lines.every((l: any) => l.budgetedToDate.amount === 0 && l.spentToDate.amount === 0)).toBe(true);
+  const rent = y.lines.find((l: any) => l.categoryId === 'rent');
+  expect(rent.planned).toEqual(m(12 * 280000));
+  expect(y.months.map((x: any) => x.budgeted)).toEqual(new Array(12).fill(null));
+  expect(y.income[0].toDate).toEqual(m(0));
+  for (const secret of SECRETS) expect(JSON.stringify(y)).not.toContain(secret);
+});
+
+test('year: months before the first transaction are listed as missing', async () => {
+  savePlan();
+  store.firstMonth = '2026-09';
+  const y = await bodyOf('/year');
+  expect(y.missingMonths).toEqual(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08']);
+  expect(y.months[0]).toMatchObject({ planned: m(0), budgeted: null, spent: null });
+});
+
+test('year: a line that ends mid-year is planned only to that month, in the current and the next year', async () => {
+  files.savePlan({ ...plan, version: 2, categories: plan.categories.map(c => (c.categoryId === 'rent' ? { ...c, until: '2027-02' } : c)) } as never, { by: 't', why: 't' }, PLAN_SAVED);
+  const rent = (y: any) => y.lines.find((l: any) => l.categoryId === 'rent').planned;
+  // The line is active all of this year and for the first two months of next year.
+  expect(rent(await bodyOf('/year'))).toEqual(m(12 * 280000));
+  expect(rent(await bodyOf('/year?year=2027'))).toEqual(m(2 * 280000));
+});

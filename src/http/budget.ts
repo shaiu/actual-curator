@@ -2,13 +2,14 @@ import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { BudgetWriteUnconfirmedError } from '../actual/store.ts';
 import type { CuratorRow } from '../actual/types.ts';
-import { addMonths, currentMonth, daysInMonth, jerusalemToday, previousMonth } from '../budget/dates.ts';
+import { addMonths, currentMonth, daysInMonth, jerusalemToday, monthsBetween, previousMonth } from '../budget/dates.ts';
 import { buildEvents, type BudgetEvent, type IncomeRow, incomeStatus } from '../budget/events.ts';
 import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
 import { type Move, offPlan, type OffPlanLine, pace, type PaceLine, suggestMoves } from '../budget/pace.ts';
 import { availableFor, checkAccounts, checkPlan, fundingShortfall, PlanError, propose, proposalId } from '../budget/propose.ts';
-import { forecast } from '../budget/forecast.ts';
+import { forecast, lineSchedule } from '../budget/forecast.ts';
 import { countedSources, runway, sourceAverages } from '../budget/runway.ts';
+import { yearView } from '../budget/year.ts';
 import { hasAgorotPrecision, type MonthSnapshot, type Plan, planInputSchema } from '../budget/types.ts';
 import { ApiError } from './errors.ts';
 import { money } from './format.ts';
@@ -382,6 +383,46 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
         stillNeeded: money(f.start.stillNeeded), available: money(f.start.available) },
       base: moneyRun(f.base), low: f.low && moneyRun(f.low), lowUnavailable: f.lowUnavailable,
       floor: f.floor === null ? null : money(f.floor), notes: f.notes });
+  });
+
+  app.get(`${g}/year`, async c => {
+    const current = currentMonth(now());
+    const asked = c.req.query('year') ?? current.slice(0, 4);
+    const bad = () => new ApiError(400, 'bad_year', `year must be a four-digit year from the first transaction's year to ${Number(current.slice(0, 4)) + 1}`);
+    if (!/^\d{4}$/.test(asked)) throw bad();
+    await freshSync(store);
+    const { plan, snap } = await load(current);
+    const first = await store.firstTransactionMonth();
+    if (asked < (first ?? current).slice(0, 4) || asked > String(Number(current.slice(0, 4)) + 1)) throw bad();
+    const off = await offBudgetIds();
+    const data = new Map<string, { snap: MonthSnapshot; totals: Awaited<ReturnType<typeof store.monthTotals>>; rows: CuratorRow[] }>();
+    for (let k = 1; k <= 12; k++) {
+      const m = `${asked}-${String(k).padStart(2, '0')}`;
+      if (!dataMonth(m, first, current)) continue;
+      data.set(m, { snap: m === current ? snap : await store.budgetMonth(m), totals: await store.monthTotals(m), rows: await monthRowsAll(m) });
+    }
+    // Months after the current one come from the current snapshot, each funded at plan; only this year's months are kept.
+    const ahead = monthsBetween(current, `${asked}-12`) - 1;
+    const byId = new Map(snap.categories.map(x => [x.id, x]));
+    const ids = lineIds(plan);
+    const schedule = new Map<string, Map<string, number>>();
+    if (ahead > 0) {
+      for (const pc of plan.categories.filter(x => ids.has(x.categoryId))) {
+        const amounts = lineSchedule(pc, byId.get(pc.categoryId)!, current, ahead);
+        schedule.set(pc.categoryId, new Map(amounts.map((a, k) => [addMonths(current, k + 1), a] as const).filter(([m]) => m.startsWith(asked))));
+      }
+    }
+    const labels = new Map(snap.categories.filter(x => ids.has(x.id)).map(x => [x.id, x.label]));
+    const y = yearView({ plan, year: asked, current, data, schedule, labels, offbudget: off, earmarks: [] });
+    return c.json({ year: y.year, partial: y.partial,
+      lines: y.lines.map(l => ({ ...l, planned: money(l.planned), budgetedToDate: money(l.budgetedToDate), spentToDate: money(l.spentToDate), left: money(l.left) })),
+      outside: { spentToDate: money(y.outside.spentToDate) },
+      income: y.income.map(s => ({ ...s, planned: money(s.planned), toDate: money(s.toDate) })),
+      totals: Object.fromEntries(Object.entries(y.totals).map(([k, v]) => [k, money(v)])),
+      months: y.months.map(x => ({ month: x.month, planned: money(x.planned), budgeted: x.budgeted === null ? null : money(x.budgeted),
+        spent: x.spent === null ? null : money(x.spent), incomePlanned: money(x.incomePlanned),
+        incomeLanded: x.incomeLanded === null ? null : money(x.incomeLanded) })),
+      missingMonths: y.missingMonths, earmarks: y.earmarks.map(e => ({ ...e, amount: money(e.amount) })), notes: y.notes });
   });
 
   app.get(`${g}/status`, async c => {
