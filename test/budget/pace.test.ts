@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planSchema, type CategoryMonth, type MonthSnapshot, type PlanInput } from '../../src/budget/types.ts';
 import { PlanError } from '../../src/budget/propose.ts';
-import { offPlan, pace, suggestMoves, type PaceLine } from '../../src/budget/pace.ts';
+import { offPlan, pace, slackOf, suggestMoves, takeFromSlack, type PaceLine } from '../../src/budget/pace.ts';
 
 const cat = (id: string, o: Partial<CategoryMonth> = {}): CategoryMonth => ({
   id, label: id, hidden: false, isIncome: false, budgeted: 0, spent: 0, balance: 0, ...o,
@@ -262,5 +262,35 @@ describe('pace: used-up lines', () => {
   it('a fixed line paid in full stays ok', () => {
     const p = plan([{ categoryId: 'f', kind: 'fixed', priority: 1, amount: 100 }]);
     expect(pace(p, snap([c('f', 100, 100)]), '2026-11-22')[0]!.status).toBe('ok');
+  });
+});
+
+describe('slackOf and takeFromSlack', () => {
+  const p = plan([
+    { categoryId: 'a', kind: 'variable', priority: 1, amount: 1000 },
+    { categoryId: 'b', kind: 'variable', priority: 2, amount: 1000 },
+    { categoryId: 'c', kind: 'variable', priority: 2, amount: 1000, protected: true },
+    { categoryId: 'f', kind: 'fixed', priority: 3, amount: 1000 },
+  ]);
+  const lines = pace(p, snap([c('a', 1000, 0), c('b', 1000, 0), c('c', 1000, 0), c('f', 1000, 0)]), '2026-11-15');
+
+  it('slack is the unprotected, ok, variable lines above their pace line', () => {
+    expect([...slackOf(p, lines)]).toEqual([['a', NIS(500)], ['b', NIS(500)]]);
+  });
+
+  it('exclude leaves one line out', () => {
+    expect([...slackOf(p, lines, 'a')]).toEqual([['b', NIS(500)]]);
+  });
+
+  it('takes from the largest slack first, in whole 10 shekels, and reduces the slack it used', () => {
+    const slack = new Map([['a', 2500], ['b', 1200]]);
+    const moves = takeFromSlack(slack, 3005, { id: 't', label: 'T' }, new Map([['a', 'A'], ['b', 'B']]));
+    expect(moves).toEqual([{ from: 'a', fromLabel: 'A', to: 't', toLabel: 'T', amount: 2500 },
+      { from: 'b', fromLabel: 'B', to: 't', toLabel: 'T', amount: 1000 }]);
+    expect([...slack]).toEqual([['a', 0], ['b', 200]]);
+  });
+
+  it('takes nothing when the need is not positive', () => {
+    expect(takeFromSlack(new Map([['a', 5000]]), 0, { id: 't', label: 'T' }, new Map([['a', 'A']]))).toEqual([]);
   });
 });

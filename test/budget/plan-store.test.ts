@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { BudgetFiles } from '../../src/budget/plan-store.ts';
-import { planSchema } from '../../src/budget/types.ts';
+import { type Earmark, planSchema } from '../../src/budget/types.ts';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'budget-')); });
@@ -86,4 +86,32 @@ test('firstSavedAt skips a corrupt first line', () => {
   expect(f.firstSavedAt()?.toISOString()).toBe('2026-11-20T10:00:00.000Z');
   writeFileSync(file, 'garbage\n');
   expect(f.firstSavedAt()).toBeNull();
+});
+
+const mark = (id: string, over: Partial<Earmark> = {}): Earmark => ({ earmarkId: id, createdAt: '2026-11-10T09:00:00Z', amount: 40000,
+  label: 'Bike', categoryId: 'rent', source: 'line', by: 'a', expires: '2026-12-31', ...over });
+
+test('earmarks() is [] before any save, then round-trips what saveEarmarks wrote', () => {
+  const f = new BudgetFiles(dir);
+  expect(f.earmarks()).toEqual([]);
+  const list = [mark('em-0123456789'), mark('em-abcdef0123', { source: 'year', categoryId: null,
+    closed: { at: '2026-11-12T00:00:00Z', by: 'b', reason: 'bought' } })];
+  f.saveEarmarks(list);
+  expect(f.earmarks()).toEqual(list);
+  expect(readFileSync(join(dir, 'budget', 'earmarks.json'), 'utf8')).toContain('em-0123456789');
+});
+
+test('saveEarmarks writes atomically: no *.tmp is left and a second save replaces the first', () => {
+  const f = new BudgetFiles(dir);
+  f.saveEarmarks([mark('em-0123456789')]);
+  f.saveEarmarks([]);
+  expect(f.earmarks()).toEqual([]);
+  expect(readdirSync(join(dir, 'budget')).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+});
+
+test('a damaged earmarks file is an error, never an empty list that would promise the same money twice', () => {
+  const f = new BudgetFiles(dir);
+  f.saveEarmarks([mark('em-0123456789')]);
+  writeFileSync(join(dir, 'budget', 'earmarks.json'), '[{"earmarkId":"x"}]');
+  expect(() => f.earmarks()).toThrow();
 });

@@ -2,14 +2,12 @@
 // is left; income against the plan. All amounts are minor units. Months after the current one are the plan's schedule, which
 // assumes every month is funded at plan.
 import type { CuratorRow } from '../actual/types.ts';
+import type { OpenEarmarkView } from './afford.ts';
 import { expectedIn } from './calendar.ts';
 import { lineIds, lineMonth, summarize } from './ledger.ts';
 import { plannedAmount } from './propose.ts';
 import { sourceTotals } from './runway.ts';
 import type { CategoryMonth, Kind, MonthSnapshot, MonthTotals, Plan } from './types.ts';
-
-/** A purchase money is set aside for. Task 4 (earmarks) owns the stored record; the year view only carries it through. */
-export type OpenEarmarkView = { id: string; label: string; month: string; amount: number };
 
 export type YearInput = {
   plan: Plan; year: string; current: string;

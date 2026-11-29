@@ -114,3 +114,23 @@ export type MonthTotals = {
   carryOverIn: number; income: number; lastMonthOverspent: number; budgeted: number; spent: number; toBudget: number;
 };
 export type MonthSnapshot = { month: string; toBudget: number; categories: CategoryMonth[] };
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD');
+
+/**
+ * Money set aside for one purchase so a yes is not promised twice. `amount` is minor units. A `line` earmark lowers one
+ * category's balance; a `year` earmark comes out of the year's forecast. It is open until it is closed or `expires`
+ * (the last day it holds, inclusive).
+ */
+export const earmarkSchema = z.object({
+  earmarkId: z.string().regex(/^em-[0-9a-f]{10}$/),
+  createdAt: z.string().min(1),
+  amount: z.number().int().positive(),
+  label: z.string().min(1),
+  categoryId: z.string().min(1).nullable(),
+  source: z.enum(['line', 'year']),
+  by: z.string().min(1),
+  expires: isoDay,
+  closed: z.object({ at: z.string().min(1), by: z.string().min(1), reason: z.enum(['bought', 'cancelled']) }).optional(),
+});
+export type Earmark = z.output<typeof earmarkSchema>;

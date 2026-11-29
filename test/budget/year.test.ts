@@ -151,7 +151,7 @@ describe('income', () => {
 });
 
 test('notes carry the assumption every time, and earmarks pass through', () => {
-  const earmarks = [{ id: 'e1', label: 'Trip', month: '2027-03', amount: 100000 }];
+  const earmarks = [{ earmarkId: 'em-0123456789', label: 'Trip', amount: 100000, line: null, source: 'year' as const, expires: '2027-03-31' }];
   const v = yearView(input({ earmarks }));
   expect(v.notes).toEqual(['Planned amounts after this month assume each month is funded at plan. Only applies and moves made through the curator change these figures; outside the plan\'s lines is one combined figure.']);
   expect(v.earmarks).toEqual(earmarks);

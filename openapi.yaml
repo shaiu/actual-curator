@@ -513,6 +513,26 @@ paths:
         "400": { $ref: "#/components/responses/Error", description: "400 bad_year / too_many_rows" }
         "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
         "503": { $ref: "#/components/responses/Error" }
+  /v1/budget/afford:
+    get:
+      summary: |
+        Can we afford this cost? One verdict from a ladder that stops at the first rung that holds. envelope: the line
+        (after open earmarks) already holds amount (current month with categoryId only). move: other lines' slack covers
+        the rest, listed in moves. year: the forecast, with the part of the cost the line does not hold taken out of its
+        month, stays at or above the plan's floor; no floor gives verdict unknown / status no_floor; below it gives verdict
+        no / rung none / uncovered. year.reliesOn is the expected, not landed, income counted up to the lowest month.
+        amount is shekels > 0 with at most 2 decimals. month is YYYY-MM from this month to 12 months on (else 400
+        bad_month); a later month skips envelope and move. A categoryId that is not a line (unknown, excluded or
+        unplanned) is one refusal, 400 bad_category. Read-only. Syncs first.
+      parameters:
+        - { name: amount, in: query, required: true, schema: { type: number, example: 1500 } }
+        - { name: month, in: query, schema: { type: string, example: "2026-11" } }
+        - { name: categoryId, in: query, schema: { type: string } }
+      responses:
+        "200": { description: "OK: {verdict, rung, status, amount, month, line:{categoryId,label,available,leftAfter}|null, moves, year:{lowest:{month,end},lowestWithout:{month,end},alreadyBelowFloor,floor|null,room|null,reliesOn:[{source,amount}],atLowIncome|null,withoutTransfer|null,fromLine}|null, uncovered|null, earmarks:[{earmarkId,label,amount,line|null,source,expires}], notes}; amounts are Money" }
+        "400": { $ref: "#/components/responses/Error", description: "400 bad_request / bad_month / bad_category / too_many_rows" }
+        "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/budget/status:
     get:
       summary: |

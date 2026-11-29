@@ -2,6 +2,7 @@ import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { BudgetWriteUnconfirmedError } from '../actual/store.ts';
 import type { CuratorRow } from '../actual/types.ts';
+import { afford, earmarkViews, openEarmarks, yearEarmarked } from '../budget/afford.ts';
 import { addMonths, currentMonth, daysInMonth, jerusalemToday, monthsBetween, previousMonth } from '../budget/dates.ts';
 import { buildEvents, type BudgetEvent, type IncomeRow, incomeStatus } from '../budget/events.ts';
 import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
@@ -360,15 +361,21 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
       notes: r.notes.map(({ amount, ...n }) => ({ ...n, ...(amount === undefined ? {} : { amount: money(amount) }) })) });
   });
 
+  /** The inputs the forecast and afford share: this month's rows, the income averages and the open earmarks. */
+  const forecastBase = async (month: string, snap: MonthSnapshot, plan: Plan) => {
+    const off = await offBudgetIds();
+    const past = await averagedMonths(month);
+    const incomeIds = new Set(snap.categories.filter(x => x.isIncome).map(x => x.id));
+    return { plan, snap, totals: await store.monthTotals(month), currentRows: await monthRowsAll(month), offbudget: off,
+      averages: past ? sourceAverages(plan, past, incomeIds, off) : null };
+  };
+  const openNow = () => openEarmarks(budget.earmarks(), jerusalemToday(now()));
+
   app.get(`${g}/forecast`, async c => {
     await freshSync(store);
     const month = currentMonth(now());
     const { plan, snap } = await load(month);
-    const off = await offBudgetIds();
-    const past = await averagedMonths(month);
-    const incomeIds = new Set(snap.categories.filter(x => x.isIncome).map(x => x.id));
-    const f = forecast({ plan, snap, totals: await store.monthTotals(month), currentRows: await monthRowsAll(month), offbudget: off,
-      averages: past ? sourceAverages(plan, past, incomeIds, off) : null, yearEarmarks: 0 });
+    const f = forecast({ ...await forecastBase(month, snap, plan), yearEarmarks: yearEarmarked(openNow()) });
     const moneyRun = (r: typeof f.base) => ({
       months: r.months.map(x => ({ ...x,
         income: { sources: x.income.sources.map(s => ({ ...s, amount: money(s.amount) })), total: money(x.income.total),
@@ -413,7 +420,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
       }
     }
     const labels = new Map(snap.categories.filter(x => ids.has(x.id)).map(x => [x.id, x.label]));
-    const y = yearView({ plan, year: asked, current, data, schedule, labels, offbudget: off, earmarks: [] });
+    const y = yearView({ plan, year: asked, current, data, schedule, labels, offbudget: off, earmarks: earmarkViews(openNow(), labels) });
     return c.json({ year: y.year, partial: y.partial,
       lines: y.lines.map(l => ({ ...l, planned: money(l.planned), budgetedToDate: money(l.budgetedToDate), spentToDate: money(l.spentToDate), left: money(l.left) })),
       outside: { spentToDate: money(y.outside.spentToDate) },
@@ -423,6 +430,39 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
         spent: x.spent === null ? null : money(x.spent), incomePlanned: money(x.incomePlanned),
         incomeLanded: x.incomeLanded === null ? null : money(x.incomeLanded) })),
       missingMonths: y.missingMonths, earmarks: y.earmarks.map(e => ({ ...e, amount: money(e.amount) })), notes: y.notes });
+  });
+
+  const affordQuery = (c: Context) => {
+    const raw = c.req.query('amount');
+    const shekel = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+    if (!Number.isFinite(shekel) || shekel <= 0 || !hasAgorotPrecision(shekel) || !Number.isSafeInteger(toMinor(shekel))) {
+      throw new ApiError(400, 'bad_request', 'amount: shekels greater than 0 with at most 2 decimals');
+    }
+    const current = currentMonth(now());
+    const month = c.req.query('month') ?? current;
+    if (!monthSchema.safeParse(month).success || month < current || month > addMonths(current, 12)) {
+      throw new ApiError(400, 'bad_month', `month must be YYYY-MM from ${current} to ${addMonths(current, 12)}`);
+    }
+    return { amount: toMinor(shekel), month, categoryId: c.req.query('categoryId') ?? null };
+  };
+
+  app.get(`${g}/afford`, async c => {
+    const q = affordQuery(c);
+    await freshSync(store);
+    const month = currentMonth(now());
+    const { plan, snap } = await load(month);
+    // One refusal for excluded, unplanned and unknown ids, so the answer never says which an id is.
+    if (q.categoryId !== null && !lineIds(plan).has(q.categoryId)) throw new ApiError(400, 'bad_category', 'not a line of this budget');
+    const a = afford({ ...await forecastBase(month, snap, plan), today: jerusalemToday(now()), earmarks: openNow(), ...q });
+    return c.json({ verdict: a.verdict, rung: a.rung, status: a.status, amount: money(a.amount), month: a.month,
+      line: a.line && { ...a.line, available: money(a.line.available), leftAfter: money(a.line.leftAfter) },
+      moves: a.moves.map(moneyMove),
+      year: a.year && { ...a.year, lowest: { ...a.year.lowest, end: money(a.year.lowest.end) },
+        lowestWithout: { ...a.year.lowestWithout, end: money(a.year.lowestWithout.end) },
+        floor: a.year.floor === null ? null : money(a.year.floor), room: a.year.room === null ? null : money(a.year.room),
+        reliesOn: a.year.reliesOn.map(r => ({ ...r, amount: money(r.amount) })), fromLine: money(a.year.fromLine) },
+      uncovered: a.uncovered === null ? null : money(a.uncovered),
+      earmarks: a.earmarks.map(e => ({ ...e, amount: money(e.amount) })), notes: a.notes });
   });
 
   app.get(`${g}/status`, async c => {

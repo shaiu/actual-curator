@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { planSchema, type Plan } from './types.ts';
+import { type Earmark, earmarkSchema, planSchema, type Plan } from './types.ts';
 
 const entryBase = { at: z.string(), month: z.string(), approvedBy: z.string(), outcome: z.literal('unconfirmed').optional() };
 const journalEntry = z.discriminatedUnion('op', [
@@ -77,6 +77,20 @@ export class BudgetFiles {
         return [];
       }
     });
+  }
+
+  /**
+   * Every earmark, open or not. A missing file is []. A damaged file throws: dropping an earmark silently would let
+   * the same money be promised twice.
+   */
+  earmarks(): Earmark[] {
+    const file = join(this.dir, 'earmarks.json');
+    if (!existsSync(file)) return [];
+    return z.array(earmarkSchema).parse(JSON.parse(readFileSync(file, 'utf8')));
+  }
+
+  saveEarmarks(list: Earmark[]): void {
+    this.writeAtomic('earmarks.json', list);
   }
 
   state(): BudgetState {
