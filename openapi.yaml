@@ -483,6 +483,22 @@ paths:
         "400": { $ref: "#/components/responses/Error", description: "400 too_many_rows" }
         "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan / not_enough_history / no_income_sources" }
         "503": { $ref: "#/components/responses/Error" }
+  /v1/budget/forecast:
+    get:
+      summary: |
+        The plan month by month for this month and the 12 months after it, as an ESTIMATE. Month 0 starts at the money
+        available now (the runway's carry-over) plus income the plan expects this month that has not landed, less money set
+        aside for purchases this year. Each later month adds the expected income and takes off the plan's lines and
+        set-asides, assuming every month funds its plan in full. base counts each source at the amount the plan expects in
+        that month; low counts each source that is not a fixed transfer at the lower of that and its three-month average
+        (null with lowUnavailable not_enough_history when the history does not reach back three complete months).
+        endWithoutTransfer leaves fixed-transfer income out from month 0. short is end below 0. lowest covers months 0 to 12.
+        floor is the plan's reserve, or null. Always the current month. Syncs first. notes say what the forecast leaves out.
+      responses:
+        "200": { description: "OK: {month, start:{carryOverOut,negativeBalances,stillNeeded,available}, base:Run, low:Run|null, lowUnavailable, floor (Money or null), notes:[{effect,text}]}; Run = {months:[{month,income:{sources:[{source,amount,fixedTransfer}],total,fixedTransfer},planned,setAsides,earmarks,extra,end,endWithoutTransfer,short}], lowest:{month,end}, lowestWithoutTransfer:{month,end}, firstShortMonth}; amounts are Money" }
+        "400": { $ref: "#/components/responses/Error", description: "400 too_many_rows" }
+        "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/budget/status:
     get:
       summary: |

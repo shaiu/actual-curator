@@ -7,7 +7,8 @@ import { buildEvents, type BudgetEvent, type IncomeRow, incomeStatus } from '../
 import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
 import { type Move, offPlan, type OffPlanLine, pace, type PaceLine, suggestMoves } from '../budget/pace.ts';
 import { availableFor, checkAccounts, checkPlan, fundingShortfall, PlanError, propose, proposalId } from '../budget/propose.ts';
-import { countedSources, runway } from '../budget/runway.ts';
+import { forecast } from '../budget/forecast.ts';
+import { countedSources, runway, sourceAverages } from '../budget/runway.ts';
 import { hasAgorotPrecision, type MonthSnapshot, type Plan, planInputSchema } from '../budget/types.ts';
 import { ApiError } from './errors.ts';
 import { money } from './format.ts';
@@ -323,6 +324,17 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     return c.json({ months, missingMonths, note: HISTORY_NOTE });
   });
 
+  /** The three complete months before `month`, oldest first, with their rows; null when the data does not reach back that far. */
+  const averagedMonths = async (month: string): Promise<{ month: string; rows: CuratorRow[] }[] | null> => {
+    const averaged = [-3, -2, -1].map(n => addMonths(month, n));
+    // The month of the first transaction may be partial, so it is never averaged.
+    const first = await store.firstTransactionMonth();
+    if (first === null || first >= averaged[0]!) return null;
+    const past = [];
+    for (const m of averaged) past.push({ month: m, rows: await monthRowsAll(m) });
+    return past;
+  };
+
   app.get(`${g}/runway`, async c => {
     await freshSync(store);
     const month = currentMonth(now());
@@ -330,14 +342,8 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     if (!countedSources(plan).length) {
       throw new ApiError(409, 'no_income_sources', 'the plan has no income source that is not a fixed transfer');
     }
-    const averaged = [-3, -2, -1].map(n => addMonths(month, n));
-    // The month of the first transaction may be partial, so it is never averaged.
-    const first = await store.firstTransactionMonth();
-    if (first === null || first >= averaged[0]!) {
-      throw new ApiError(409, 'not_enough_history', `needs three complete months of data before ${month}`);
-    }
-    const past = [];
-    for (const m of averaged) past.push({ month: m, rows: await monthRowsAll(m) });
+    const past = await averagedMonths(month);
+    if (!past) throw new ApiError(409, 'not_enough_history', `needs three complete months of data before ${month}`);
     const r = runway({ plan, snap, totals: await store.monthTotals(month), past, currentRows: await monthRowsAll(month),
       offbudget: await offBudgetIds() });
     return c.json({ ...r, monthlyPlan: money(r.monthlyPlan),
@@ -351,6 +357,31 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
         stillNeeded: money(r.carryOver.stillNeeded) },
       shortfall: r.shortfall === null ? null : money(r.shortfall),
       notes: r.notes.map(({ amount, ...n }) => ({ ...n, ...(amount === undefined ? {} : { amount: money(amount) }) })) });
+  });
+
+  app.get(`${g}/forecast`, async c => {
+    await freshSync(store);
+    const month = currentMonth(now());
+    const { plan, snap } = await load(month);
+    const off = await offBudgetIds();
+    const past = await averagedMonths(month);
+    const incomeIds = new Set(snap.categories.filter(x => x.isIncome).map(x => x.id));
+    const f = forecast({ plan, snap, totals: await store.monthTotals(month), currentRows: await monthRowsAll(month), offbudget: off,
+      averages: past ? sourceAverages(plan, past, incomeIds, off) : null, yearEarmarks: 0 });
+    const moneyRun = (r: typeof f.base) => ({
+      months: r.months.map(x => ({ ...x,
+        income: { sources: x.income.sources.map(s => ({ ...s, amount: money(s.amount) })), total: money(x.income.total),
+          fixedTransfer: money(x.income.fixedTransfer) },
+        planned: money(x.planned), setAsides: money(x.setAsides), earmarks: money(x.earmarks), extra: money(x.extra),
+        end: money(x.end), endWithoutTransfer: money(x.endWithoutTransfer) })),
+      lowest: { ...r.lowest, end: money(r.lowest.end) },
+      lowestWithoutTransfer: { ...r.lowestWithoutTransfer, end: money(r.lowestWithoutTransfer.end) },
+      firstShortMonth: r.firstShortMonth });
+    return c.json({ month: f.month,
+      start: { carryOverOut: money(f.start.carryOverOut), negativeBalances: money(f.start.negativeBalances),
+        stillNeeded: money(f.start.stillNeeded), available: money(f.start.available) },
+      base: moneyRun(f.base), low: f.low && moneyRun(f.low), lowUnavailable: f.lowUnavailable,
+      floor: f.floor === null ? null : money(f.floor), notes: f.notes });
   });
 
   app.get(`${g}/status`, async c => {

@@ -679,3 +679,34 @@ test('summary and history: no plan, no month and a failed sync are errors', asyn
   store.failSync = true;
   expect((await bodyOf('/history?month=2026-11', 503)).error.code).toBe('sync_failed');
 });
+
+test('forecast: no plan -> 409 no_plan', async () => {
+  expect((await bodyOf('/forecast', 409)).error.code).toBe('no_plan');
+});
+
+test('forecast: twelve months after this one, with a low run once there are three months of history', async () => {
+  savePlan();
+  store.rows = ['2026-08', '2026-09', '2026-10'].map(month => row({ id: `p${month}`, date: `${month}-10`, amount: 1000000, category: 'sal' }));
+  const f = await bodyOf('/forecast');
+  expect(f.lowUnavailable).toBeNull();
+  expect(f.floor).toBeNull();
+  expect(f.base.months).toHaveLength(13);
+  expect(f.base.months[0].month).toBe('2026-11');
+  expect(f.base.months[12].month).toBe('2027-11');
+  expect(f.base.months[1].income.sources).toEqual([{ source: 'Salary', amount: m(1500000), fixedTransfer: false }]);
+  expect(f.low.months[1].income.sources).toEqual([{ source: 'Salary', amount: m(1000000), fixedTransfer: false }]);
+  expect(f.start.available).toEqual(expect.objectContaining({ amount: expect.any(Number), formatted: expect.any(String) }));
+  expect(f.base.lowest).toEqual({ month: expect.any(String), end: expect.objectContaining({ amount: expect.any(Number) }) });
+  expect(typeof f.base.months[0].short).toBe('boolean');
+  for (const secret of SECRETS) expect(JSON.stringify(f)).not.toContain(secret);
+});
+
+test('forecast: fewer than three months of history still answers, with no low run', async () => {
+  savePlan();
+  store.firstMonth = '2026-09';
+  const f = await bodyOf('/forecast');
+  expect(f.low).toBeNull();
+  expect(f.lowUnavailable).toBe('not_enough_history');
+  expect(f.base.months).toHaveLength(13);
+  for (const secret of SECRETS) expect(JSON.stringify(f)).not.toContain(secret);
+});
