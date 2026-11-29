@@ -17,6 +17,16 @@ const plan = planSchema.parse({
 
 test('plan() on an empty dir is null', () => expect(new BudgetFiles(dir).plan()).toBeNull());
 
+test('a plan.json written with version 1 loads as version 2', () => {
+  const f = new BudgetFiles(dir);
+  f.savePlan(plan, { by: 'test', why: 'init' }, new Date('2026-11-20T10:00:00Z'));
+  const file = join(dir, 'budget', 'plan.json');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"version": 2', '"version": 1'));
+  expect(readFileSync(file, 'utf8')).toContain('"version": 1');
+  expect(f.plan()).toEqual(plan);
+  expect(f.plan()?.version).toBe(2);
+});
+
 test('savePlan then plan() round-trips', () => {
   const f = new BudgetFiles(dir);
   f.savePlan(plan, { by: 'test', why: 'init' }, new Date('2026-11-20T10:00:00Z'));

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { sourceActive } from './calendar.ts';
 import { addMonths, daysInMonth, previousMonth } from './dates.ts';
 import type { OffPlanLine, PaceLine } from './pace.ts';
 import type { IncomeSource, Plan } from './types.ts';
@@ -33,7 +34,7 @@ export function incomeStatus(plan: Plan, month: string, rows: IncomeRow[]):
     if (source) landed.push({ source, row });
   }
   const got = new Set(landed.map((l) => l.source.name));
-  return { landed, expected: plan.incomeSources.filter((s) => !got.has(s.name)) };
+  return { landed, expected: plan.incomeSources.filter((s) => sourceActive(s, month) && !got.has(s.name)) };
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -91,6 +92,7 @@ export function buildEvents(i: {
 
   // One verdict per (source, month): due date passed, not before the plan existed, and nothing landed by then.
   const missing = (s: IncomeSource, month: string): boolean => {
+    if (!sourceActive(s, month)) return false;
     const due = transferDue(month, s.expectedDay);
     if (i.today <= due || (i.planSince !== undefined && due < i.planSince)) return false;
     return !transferLanded(s, month, i.income);

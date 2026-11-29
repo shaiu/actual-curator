@@ -112,7 +112,7 @@ export function runway({ plan, snap, totals, past, currentRows, offbudget }: Run
     if (!s.fixedTransfer) notes.push({ effect: 'longer', text: `Expected income "${s.name}" has not landed this month and is not counted.` });
   }
   if (lines.some(l => l.cat.balance > 0)) notes.push({ effect: 'longer', text: 'Money already in category balances is not counted.' });
-  notes.push({ effect: 'always', text: 'The plan and its income sources are used as saved: a line or source that has ended or not started counts as written. Savings outside Actual are not counted.' });
+  notes.push({ effect: 'always', text: "Each line counts at this month's planned amount and each income source at its expected amount every month, whatever months the plan gives them; budget_forecast follows the plan month by month. Savings outside Actual are not counted." });
 
   return {
     month, atPlan, status: recent.status, monthlyPlan, plannedLines, oneOffs, averageIncome, incomeMonths, gap, available,

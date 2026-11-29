@@ -41,7 +41,7 @@ test('PUT plan: saves and records by/why', async () => {
   const hist = readFileSync(join(dir, 'budget', 'plan-history.jsonl'), 'utf8');
   expect(hist).toContain('"by":"shai"');
   expect(hist).toContain('"why":"initial"');
-  expect(((await (await get('/plan')).json()) as { plan: { version: number } }).plan.version).toBe(1);
+  expect(((await (await get('/plan')).json()) as { plan: { version: number } }).plan.version).toBe(2);
 });
 
 test('PUT plan: unknown category -> 409 stale_plan and nothing saved', async () => {
@@ -58,6 +58,23 @@ test('PUT plan: malformed body -> 400 bad_request; more than 2 decimals rejected
   expect(await errCode(r)).toBe('bad_request');
   const dec = { ...plan, categories: [{ categoryId: 'rent', kind: 'fixed', priority: 1, amount: 10.123 }] };
   expect((await put('/plan', { plan: dec, by: 'a', why: 'b' })).status).toBe(400);
+});
+
+test('PUT plan: an unknown key is refused and named, not stripped; a bad byMonth or floor amount -> 400', async () => {
+  const typo = { ...plan, categories: plan.categories.map(c => (c.categoryId === 'rent' ? { ...c, bymonth: {} } : c)) };
+  const r = await put('/plan', { plan: typo, by: 'a', why: 'b' });
+  expect(r.status).toBe(400);
+  const err = ((await r.json()) as { error: { code: string; message: string } }).error;
+  expect(err.code).toBe('bad_request');
+  expect(err.message).toContain('bymonth');
+  expect(existsSync(join(dir, 'budget', 'plan.json'))).toBe(false);
+  const withLine = (c: object) => ({ ...plan, categories: plan.categories.map(x => (x.categoryId === 'rent' ? { ...x, ...c } : x)) });
+  expect((await put('/plan', { plan: withLine({ byMonth: { '07': 10.005 } }), by: 'a', why: 'b' })).status).toBe(400);
+  expect((await put('/plan', { plan: { ...plan, floor: 10.005 }, by: 'a', why: 'b' })).status).toBe(400);
+  const ok = await put('/plan', { plan: { ...withLine({ byMonth: { '07': 3000.5 }, until: '2027-12' }), floor: 5000 }, by: 'a', why: 'b' });
+  expect(ok.status).toBe(200);
+  expect(files.plan()).toMatchObject({ floor: 5000 });
+  expect(files.plan()?.categories[0]).toMatchObject({ byMonth: { '07': 3000.5 }, until: '2027-12' });
 });
 
 test('propose: no plan -> 409 no_plan', async () => {

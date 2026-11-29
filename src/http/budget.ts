@@ -8,19 +8,18 @@ import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } 
 import { type Move, offPlan, type OffPlanLine, pace, type PaceLine, suggestMoves } from '../budget/pace.ts';
 import { availableFor, checkAccounts, checkPlan, fundingShortfall, PlanError, propose, proposalId } from '../budget/propose.ts';
 import { countedSources, runway } from '../budget/runway.ts';
-import { type MonthSnapshot, type Plan, planSchema } from '../budget/types.ts';
+import { hasAgorotPrecision, type MonthSnapshot, type Plan, planInputSchema } from '../budget/types.ts';
 import { ApiError } from './errors.ts';
 import { money } from './format.ts';
 import type { ApiDeps } from './app.ts';
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'expected YYYY-MM');
-/** Shekels with at most 2 decimals. `multipleOf(0.01)` is float-fragile, so compare in agorot. */
-const hasAgorotPrecision = (x: number) => Math.abs(Math.round(x * 100) - x * 100) < 1e-6;
+/** Shekels with at most 2 decimals (`hasAgorotPrecision` lives with the plan schema). */
 const shekels = z.number().refine(hasAgorotPrecision, 'at most 2 decimals');
 const toMinor = (shekel: number) => Math.round(shekel * 100);
 const who = z.string().trim().min(1);
 
-const putPlanBody = z.object({ plan: planSchema, by: who, why: who });
+const putPlanBody = z.object({ plan: planInputSchema, by: who, why: who });
 const applyBody = z.object({
   month: monthSchema, proposalId: z.string().min(1),
   amounts: z.record(z.string().min(1), shekels.refine(x => x >= 0, 'must be >= 0'))
@@ -36,8 +35,9 @@ const HISTORY_MONTHS = 6;
 const HISTORY_NOTE = "Only applies and moves made through the curator have a change record; edits made in Actual's own screen do not.";
 
 const planAmounts = (plan: Plan): number[] => [
-  ...plan.categories.flatMap(c => [c.amount, c.target]),
+  ...plan.categories.flatMap(c => [c.amount, c.target, ...Object.values(c.byMonth ?? {})]),
   ...plan.incomeSources.map(s => s.expectedAmount),
+  plan.floor,
 ].filter((x): x is number => x !== undefined);
 
 const moneyPace = (l: PaceLine) => ({ ...l, budgeted: money(l.budgeted), spent: money(l.spent), balance: money(l.balance),

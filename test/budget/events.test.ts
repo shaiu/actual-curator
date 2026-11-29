@@ -31,6 +31,16 @@ describe('matchIncome', () => {
 });
 
 describe('incomeStatus', () => {
+  it('a source with months that exclude the month is not expected, and one with from/until outside it is not either', () => {
+    const p = planSchema.parse({ version: 1, categories: [], incomeSources: [
+      { name: 'Quarterly', payee: 'Q', expectedAmount: 1, expectedDay: 5, months: ['03'] },
+      { name: 'Ended', payee: 'E', expectedAmount: 1, expectedDay: 5, until: '2026-10' },
+      { name: 'Regular', payee: 'R', expectedAmount: 1, expectedDay: 5 },
+    ] });
+    expect(incomeStatus(p, '2026-11', []).expected.map((s) => s.name)).toEqual(['Regular']);
+    expect(incomeStatus(p, '2027-03', []).expected.map((s) => s.name)).toEqual(['Quarterly', 'Regular']);
+  });
+
   it('lists landed and still-expected sources', () => {
     const r = incomeStatus(plan, '2026-11', [row('1'), row('x', { date: '2026-10-10' })]);
     expect(r.landed.map((l) => [l.source.name, l.row.id])).toEqual([['Salary', '1']]);
@@ -164,6 +174,27 @@ describe('events', () => {
     const nov = row('n5', { date: '2026-11-05', payee: 'Inbal' });
     expect(ids('2026-12', [nov, dec1])).toEqual([]);
     expect(ids('2026-11', [nov, dec1])).toEqual([]);
+  });
+
+  it('a fixed transfer not active in the month raises no transfer_missing', () => {
+    const src = { name: 'Alimony', payee: 'Inbal', expectedAmount: 1, expectedDay: 5, fixedTransfer: true };
+    const at = (extra: object, month = '2026-11', today = '2026-11-20') =>
+      buildEvents({ ...base, plan: planSchema.parse({ version: 1, categories: [], incomeSources: [{ ...src, ...extra }] }), month, today })
+        .filter((e) => e.kind === 'transfer_missing').length;
+    expect(at({})).toBe(1);
+    expect(at({ until: '2026-10' })).toBe(0);
+    expect(at({ from: '2026-12' })).toBe(0);
+    expect(at({ months: ['03'] })).toBe(0);
+    expect(at({ months: ['11'] })).toBe(1);
+  });
+
+  it('the look-back for a transfer spilling past month end also skips a source inactive in that month', () => {
+    const src = { name: 'Late', payee: 'Inbal', expectedAmount: 1, expectedDay: 29, fixedTransfer: true };
+    const at = (extra: object) => buildEvents({ ...base, month: '2026-12', today: '2026-12-10',
+      plan: planSchema.parse({ version: 1, categories: [], incomeSources: [{ ...src, ...extra }] }) })
+      .filter((e) => e.id === 'transfer:2026-11').length;
+    expect(at({})).toBe(1);
+    expect(at({ until: '2026-10' })).toBe(0);
   });
 
   it('income matching honours the source account', () => {
