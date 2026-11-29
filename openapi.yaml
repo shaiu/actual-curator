@@ -460,6 +460,8 @@ paths:
       summary: |
         The six months ending at "month": each plan line's budgeted amount and its change from the month before, plus the
         curator's own applies and moves. Syncs first. With categoryId, that line only (no outside, total or uncategorized).
+        A change's counterpart is null when all its categories are plan lines. Otherwise it says that a move's other side
+        is outside the plan's lines, or that an apply also changed categories outside them.
       parameters:
         - { name: month, in: query, required: true, schema: { type: string, example: "2026-11" } }
         - { name: categoryId, in: query, schema: { type: string } }
@@ -474,7 +476,8 @@ paths:
         An ESTIMATE of how many months the money in the budget covers the gap between the plan's lines and regular income
         (deposits matching a plan income source that is not a fixed transfer, averaged over the three complete months before
         this one). atPlan is a second estimate of the same money and plan, with each counted source at its expected monthly
-        amount from the plan; the top-level gap and months stay the recent-income estimate. Always the current month. Syncs
+        amount from the plan; the top-level gap and months stay the recent-income estimate. incomeMonths[].other is the
+        income-category money matching no counted source, excluded categories left out. Always the current month. Syncs
         first. status: short_now (nothing available), no_gap (no month count) or
         limited; months is rounded down to one decimal and counts from next month. notes say what the estimate leaves out,
         each "less" (may last less), "longer" (may last longer) or "always".

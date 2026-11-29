@@ -543,7 +543,8 @@ test('no excluded leak: summary, history and one line\'s history name nothing ou
     for (const s of SECRETS) expect(JSON.stringify(b)).not.toContain(s);
     if (b.months) {
       const changes = b.months.find((x: any) => x.month === '2026-11').changes;
-      expect(changes.map((e: any) => e.counterpart)).toEqual(["outside the plan's lines", "outside the plan's lines"]);
+      expect(changes.map((e: any) => e.counterpart))
+        .toEqual(["outside the plan's lines", "also changed categories outside the plan's lines"]);
       expect(changes.map((e: any) => e.lines)).toEqual([[{ label: 'Needs / Groceries', change: m(-100) }], [{ label: 'Needs / Groceries', change: m(700) }]]);
     }
   }
