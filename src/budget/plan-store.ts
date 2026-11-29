@@ -86,7 +86,13 @@ export class BudgetFiles {
   earmarks(): Earmark[] {
     const file = join(this.dir, 'earmarks.json');
     if (!existsSync(file)) return [];
-    return z.array(earmarkSchema).parse(JSON.parse(readFileSync(file, 'utf8')));
+    try {
+      return z.array(earmarkSchema).parse(JSON.parse(readFileSync(file, 'utf8')));
+    } catch (e) {
+      // A ZodError would be shown as a 400 bad_request, as if the caller's query were wrong. A damaged file is a server fault.
+      if (e instanceof z.ZodError) throw new Error(`earmarks.json is damaged: ${e.issues.map(i => `${i.path.join('.') || 'file'}: ${i.message}`).join('; ')}`);
+      throw e;
+    }
   }
 
   saveEarmarks(list: Earmark[]): void {

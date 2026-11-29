@@ -455,7 +455,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     if (q.categoryId !== null && !lineIds(plan).has(q.categoryId)) throw new ApiError(400, 'bad_category', 'not a line of this budget');
     const a = afford({ ...await forecastBase(month, snap, plan), today: jerusalemToday(now()), earmarks: openNow(), ...q });
     return c.json({ verdict: a.verdict, rung: a.rung, status: a.status, amount: money(a.amount), month: a.month,
-      line: a.line && { ...a.line, available: money(a.line.available), leftAfter: money(a.line.leftAfter) },
+      line: a.line && { ...a.line, available: money(a.line.available), leftAfter: a.line.leftAfter === null ? null : money(a.line.leftAfter) },
       moves: a.moves.map(moneyMove),
       year: a.year && { ...a.year, lowest: { ...a.year.lowest, end: money(a.year.lowest.end) },
         lowestWithout: { ...a.year.lowestWithout, end: money(a.year.lowestWithout.end) },

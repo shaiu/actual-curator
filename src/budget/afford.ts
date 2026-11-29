@@ -53,8 +53,12 @@ export type Affordance = {
   rung: 'envelope' | 'move' | 'year' | 'none';
   status: 'covered' | 'no_floor' | 'not_covered';
   amount: number; month: string;
-  /** The line's figures after earmarks, when the cost is this month's and has a line. */
-  line: { categoryId: string; label: string; available: number; leftAfter: number } | null;
+  /**
+   * The line's figures after earmarks, when the cost is this month's and has a line. `leftAfter` is the line's final
+   * state: after the purchase (envelope), after the moves into it and the purchase (move), or null when the year
+   * funds part of the cost (see `year.fromLine`).
+   */
+  line: { categoryId: string; label: string; available: number; leftAfter: number | null } | null;
   /** Only when the move rung is the one that holds. */
   moves: Move[];
   /** Only when the year rung ran. */
@@ -96,11 +100,12 @@ export function afford(i: AffordInput): Affordance {
     const earmarked = withEarmarks(snap, i.earmarks);
     free = earmarked.categories.find(c => c.id === categoryId)!.balance;
     const label = labels.get(categoryId)!;
-    line = { categoryId, label, available: free, leftAfter: free - amount };
-    if (free >= amount) return done({ verdict: 'yes', rung: 'envelope', status: 'covered', line });
+    line = { categoryId, label, available: free, leftAfter: null };
+    if (free >= amount) return done({ verdict: 'yes', rung: 'envelope', status: 'covered', line: { ...line, leftAfter: free - amount } });
     const slack = slackOf(plan, pace(plan, earmarked, i.today), categoryId);
     const moves = takeFromSlack(slack, amount - free, { id: categoryId, label }, labels);
-    if (moves.reduce((s, m) => s + m.amount, 0) >= amount - free) return done({ verdict: 'yes', rung: 'move', status: 'covered', line, moves });
+    const moved = moves.reduce((s, m) => s + m.amount, 0);
+    if (moved >= amount - free) return done({ verdict: 'yes', rung: 'move', status: 'covered', line: { ...line, leftAfter: free + moved - amount }, moves });
   }
 
   // The line's own money goes first; only what it cannot hold is asked of the year. A line earmark never reaches the forecast.

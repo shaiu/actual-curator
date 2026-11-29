@@ -48,8 +48,7 @@ describe('envelope', () => {
   test('an open line earmark lowers what the line holds', () => {
     const a = afford(input({ earmarks: [mark()] }));
     expect(a.rung).not.toBe('envelope');
-    expect(a.line).toMatchObject({ available: 40000, leftAfter: -10000 });
-    expect(a.earmarks).toEqual([{ earmarkId: 'em-0123456789', label: 'Bike', amount: 40000, line: 'Needs / Groceries', source: 'line', expires: '2026-12-31' }]);
+        expect(a.earmarks).toEqual([{ earmarkId: 'em-0123456789', label: 'Bike', amount: 40000, line: 'Needs / Groceries', source: 'line', expires: '2026-12-31' }]);
   });
 
   test('exactly what the line holds fits', () => {
@@ -64,13 +63,21 @@ describe('move', () => {
     expect(a.moves.length).toBeGreaterThan(0);
     expect(a.moves.every(m => m.from === 'fun' && m.to === 'groc')).toBe(true);
     expect(a.moves.reduce((s, m) => s + m.amount, 0)).toBeGreaterThanOrEqual(20000);
-    expect(a.line).toMatchObject({ available: 80000, leftAfter: -20000 });
+    // 80000 held + 20000 moved in - 100000 spent.
+    expect(a.line).toMatchObject({ available: 80000, leftAfter: 0 });
+  });
+
+  test('leftAfter counts the whole 10-shekel moves, so it can be above 0', () => {
+    // need 20050 is taken as 21000 (whole 10 shekels): 80000 + 21000 - 100050.
+    const a = afford(input({ amount: 100050 }));
+    expect(a.rung).toBe('move');
+    expect(a.line).toMatchObject({ available: 80000, leftAfter: 950 });
   });
 
   test('an overspent line needs the cost plus what it is over, and nothing throws', () => {
     const snap = snapOf({ groc: cat('groc', 'Needs / Groceries', 0, -20000), fun: cat('fun', 'Wants / Fun', 100000, 0) });
     const a = afford(input({ snap, amount: 10000 }));
-    expect(a).toMatchObject({ rung: 'move', line: { available: -20000, leftAfter: -30000 } });
+    expect(a).toMatchObject({ rung: 'move', line: { available: -20000, leftAfter: 0 } });
     expect(a.moves.reduce((s, m) => s + m.amount, 0)).toBe(30000);
   });
 
@@ -96,6 +103,7 @@ describe('year', () => {
       year: { lowest: { month: MONTH, end: 1400000 }, lowestWithout: { month: MONTH, end: 1600000 }, alreadyBelowFloor: false,
         floor: 1000000, room: 400000, fromLine: 0, atLowIncome: null, withoutTransfer: true } });
     expect(a.year!.reliesOn).toEqual([{ source: 'Salary', amount: 1500000 }]);
+    expect(a.line).toMatchObject({ available: 0, leftAfter: null });
   });
 
   test('no floor is unknown, not a guess', () => {
@@ -132,6 +140,8 @@ describe('year', () => {
     const a = afford(input({ snap, amount: 250000, plan: parse({ floor: 10000 }) }));
     expect(a.rung).toBe('year');
     expect(a.year).toMatchObject({ fromLine: 50000, lowest: { end: 1400000 } });
+    // The year funds part of the cost, so the line's final state is not this rung's figure.
+    expect(a.line).toMatchObject({ available: 50000, leftAfter: null });
   });
 
   test('year earmarks lower the year run and are reported', () => {

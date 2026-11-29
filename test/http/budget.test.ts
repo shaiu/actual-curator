@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { beforeEach, expect, test } from 'vitest';
@@ -825,8 +825,10 @@ test('afford: an open earmark lowers the envelope and a closed or expired one do
   files.saveEarmarks([earmark(), earmark({ earmarkId: 'em-aaaaaaaaaa', amount: 9000, closed: { at: '2026-11-11T00:00:00Z', by: 'b', reason: 'cancelled' } }),
     earmark({ earmarkId: 'em-bbbbbbbbbb', amount: 7000, expires: '2026-11-19' })]);
   const a = await bodyOf('/afford?amount=500&categoryId=groc');
-  expect(a.rung).not.toBe('envelope');
-  expect(a.line).toMatchObject({ available: m(40000), leftAfter: m(-10000) });
+  // Fun has slack, so the move rung holds: 40000 held + 10000 moved in - 50000 spent.
+  expect(a.rung).toBe('move');
+  expect(a.moves).toEqual([{ from: 'fun', fromLabel: 'Wants / Fun', to: 'groc', toLabel: 'Needs / Groceries', amount: m(10000) }]);
+  expect(a.line).toMatchObject({ available: m(40000), leftAfter: m(0) });
   expect(a.earmarks).toEqual([{ earmarkId: 'em-0123456789', label: 'Bike', amount: m(40000), line: 'Needs / Groceries', source: 'line', expires: '2026-12-31' }]);
 });
 
@@ -911,4 +913,22 @@ test('forecast and year: open earmarks are wired in', async () => {
     { earmarkId: 'em-bbbbbbbbbb', label: 'Odd', amount: m(1000), line: null, source: 'line', expires: '2026-12-31' },
   ]);
   for (const secret of SECRETS) expect(JSON.stringify(y)).not.toContain(secret);
+});
+
+test('afford: a year-rung answer has no leftAfter, because the year funds part of the cost', async () => {
+  savePlan();
+  const a = await bodyOf('/afford?amount=9000&categoryId=groc');
+  expect(a.rung).toBe('year');
+  expect(a.line).toEqual({ categoryId: 'groc', label: 'Needs / Groceries', available: m(80000), leftAfter: null });
+  expect(a.year.fromLine).toEqual(m(80000));
+});
+
+test('afford, forecast and year: a structurally damaged earmarks file is a 500, not a bad_request', async () => {
+  savePlan();
+  writeFileSync(join(dir, 'budget', 'earmarks.json'), '[{"earmarkId":"x"}]');
+  for (const path of ['/afford?amount=10', '/forecast', '/year']) {
+    const b = await bodyOf(path, 500);
+    expect(b.error.code, path).toBe('internal');
+    expect(b.error.message, path).toContain('earmarks.json is damaged');
+  }
 });
