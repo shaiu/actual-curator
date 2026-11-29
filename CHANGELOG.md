@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.3 — three gaps in the runway and history answers
+
+- `GET /v1/budget/runway`: the "money already in category balances" note now looks at every spending category, not only
+  the plan's lines.
+- `GET /v1/budget/runway`: `incomeMonths[].other` leaves out excluded categories, so a single deposit there cannot show
+  that category's amount. Neither estimate uses `other`.
+- `GET /v1/budget/history`: an apply that also budgeted categories outside the plan's lines now says so in
+  `counterpart`, instead of reusing the wording for a move's other side.
+
 ## 0.6.2 — the runway also estimates at the plan's expected income
 
 - `GET /v1/budget/runway`: new `atPlan` field, a second estimate with the same available money and monthly plan against
