@@ -1,0 +1,10 @@
+{
+  "route": "POST /v1/budget/earmarks",
+  "status": 409,
+  "body": {
+    "error": {
+      "code": "no_longer_fits",
+      "message": "the budget changed since this was offered; ask again"
+    }
+  }
+}

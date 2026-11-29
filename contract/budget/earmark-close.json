@@ -1,0 +1,22 @@
+{
+  "route": "POST /v1/budget/earmarks/{id}/close",
+  "status": 200,
+  "body": {
+    "earmark": {
+      "earmarkId": "em-0123456789",
+      "label": "Fridge",
+      "amount": {
+        "amount": 30000,
+        "formatted": "300.00"
+      },
+      "line": "Needs / Groceries",
+      "source": "line",
+      "expires": "2026-11-29",
+      "closed": {
+        "at": "2026-11-15T07:00:00.000Z",
+        "by": "sam",
+        "reason": "bought"
+      }
+    }
+  }
+}

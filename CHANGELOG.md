@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- Plan version 2. A fixed or variable line can carry `byMonth` (shekels in one calendar month), `from` and `until`; an
+  income source can carry `from`, `until` and `months`; the plan can carry a `floor`. A version 1 plan loads as version 2
+  with every line and source unchanged, and `propose`, `status`, `pace` and `runway` give the same numbers for it.
+  `PUT /v1/budget/plan` now refuses a key it does not know (for example `bymonth`) instead of dropping it.
+- `GET /v1/budget/forecast`: the plan month by month for this month and 12 more, at expected income and at the lower
+  three-month average, with the lowest month and the first short month.
+- `GET /v1/budget/year`: for each line what the year plans, what was budgeted and spent to date and what is left, with
+  income planned against landed. Everything outside the plan's lines is one combined figure; excluded categories are not named.
+- `GET /v1/budget/afford`: one verdict from a ladder: the line's envelope, then other lines' slack as moves, then the
+  year against the floor (`unknown` / `no_floor` without one). `line.leftAfter` is the line's final state and is null on
+  the year rung. A `categoryId` that is not a line is `400 bad_category`, the same text for every case.
+- `POST /v1/budget/earmarks` and `POST /v1/budget/earmarks/:id/close`: set money aside for a yes, checked again under
+  the write lock (`409 no_longer_fits` when the budget changed), and free it. Accepted moves are written in one call and
+  show in `/history`. New errors: `bad_year`, `bad_month`, `bad_category`, `no_longer_fits`, `no_earmark`,
+  `already_closed`.
+- `GET /v1/budget/runway`: the always-note now says that each line counts at this month's amount and each source at its
+  expected amount every month; `budget_forecast` follows the plan month by month.
+- Contract fixtures for the new routes in `contract/budget/`.
+
 ## 0.6.2 — the runway also estimates at the plan's expected income
 
 - `GET /v1/budget/runway`: new `atPlan` field, a second estimate with the same available money and monthly plan against

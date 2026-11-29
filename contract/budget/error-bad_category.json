@@ -1,0 +1,10 @@
+{
+  "route": "GET /v1/budget/afford",
+  "status": 400,
+  "body": {
+    "error": {
+      "code": "bad_category",
+      "message": "not a line of this budget"
+    }
+  }
+}

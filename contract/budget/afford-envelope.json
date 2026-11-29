@@ -1,0 +1,31 @@
+{
+  "route": "GET /v1/budget/afford",
+  "status": 200,
+  "body": {
+    "verdict": "yes",
+    "rung": "envelope",
+    "status": "covered",
+    "amount": {
+      "amount": 50000,
+      "formatted": "500.00"
+    },
+    "month": "2026-11",
+    "line": {
+      "categoryId": "groc",
+      "label": "Needs / Groceries",
+      "available": {
+        "amount": 80000,
+        "formatted": "800.00"
+      },
+      "leftAfter": {
+        "amount": 30000,
+        "formatted": "300.00"
+      }
+    },
+    "moves": [],
+    "year": null,
+    "uncovered": null,
+    "earmarks": [],
+    "notes": []
+  }
+}

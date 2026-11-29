@@ -48,7 +48,8 @@ describe('envelope', () => {
   test('an open line earmark lowers what the line holds', () => {
     const a = afford(input({ earmarks: [mark()] }));
     expect(a.rung).not.toBe('envelope');
-        expect(a.earmarks).toEqual([{ earmarkId: 'em-0123456789', label: 'Bike', amount: 40000, line: 'Needs / Groceries', source: 'line', expires: '2026-12-31' }]);
+    expect(a.line).toMatchObject({ available: 40000, leftAfter: 0 });
+    expect(a.earmarks).toEqual([{ earmarkId: 'em-0123456789', label: 'Bike', amount: 40000, line: 'Needs / Groceries', source: 'line', expires: '2026-12-31' }]);
   });
 
   test('exactly what the line holds fits', () => {

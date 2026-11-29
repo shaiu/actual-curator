@@ -1,0 +1,1335 @@
+{
+  "route": "GET /v1/budget/forecast",
+  "status": 200,
+  "body": {
+    "month": "2026-11",
+    "start": {
+      "carryOverOut": {
+        "amount": 0,
+        "formatted": "0.00"
+      },
+      "negativeBalances": {
+        "amount": 0,
+        "formatted": "0.00"
+      },
+      "stillNeeded": {
+        "amount": 280000,
+        "formatted": "2800.00"
+      },
+      "available": {
+        "amount": -280000,
+        "formatted": "-2800.00"
+      }
+    },
+    "base": {
+      "months": [
+        {
+          "month": "2026-11",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 1220000,
+            "formatted": "12200.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 1220000,
+            "formatted": "12200.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2026-12",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 2260000,
+            "formatted": "22600.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 2260000,
+            "formatted": "22600.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-01",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 3300000,
+            "formatted": "33000.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 3300000,
+            "formatted": "33000.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-02",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 4340000,
+            "formatted": "43400.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 4340000,
+            "formatted": "43400.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-03",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 5380000,
+            "formatted": "53800.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 5380000,
+            "formatted": "53800.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-04",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 6420000,
+            "formatted": "64200.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 6420000,
+            "formatted": "64200.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-05",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 7460000,
+            "formatted": "74600.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 7460000,
+            "formatted": "74600.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-06",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 8500000,
+            "formatted": "85000.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 8500000,
+            "formatted": "85000.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-07",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 9540000,
+            "formatted": "95400.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 9540000,
+            "formatted": "95400.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-08",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 10580000,
+            "formatted": "105800.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 10580000,
+            "formatted": "105800.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-09",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 11620000,
+            "formatted": "116200.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 11620000,
+            "formatted": "116200.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-10",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 12660000,
+            "formatted": "126600.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 12660000,
+            "formatted": "126600.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-11",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1500000,
+                  "formatted": "15000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1500000,
+              "formatted": "15000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 13700000,
+            "formatted": "137000.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 13700000,
+            "formatted": "137000.00"
+          },
+          "short": false
+        }
+      ],
+      "lowest": {
+        "month": "2026-11",
+        "end": {
+          "amount": 1220000,
+          "formatted": "12200.00"
+        }
+      },
+      "lowestWithoutTransfer": {
+        "month": "2026-11",
+        "end": {
+          "amount": 1220000,
+          "formatted": "12200.00"
+        }
+      },
+      "firstShortMonth": null
+    },
+    "low": {
+      "months": [
+        {
+          "month": "2026-11",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 720000,
+            "formatted": "7200.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 720000,
+            "formatted": "7200.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2026-12",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 1260000,
+            "formatted": "12600.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 1260000,
+            "formatted": "12600.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-01",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 1800000,
+            "formatted": "18000.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 1800000,
+            "formatted": "18000.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-02",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 2340000,
+            "formatted": "23400.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 2340000,
+            "formatted": "23400.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-03",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 2880000,
+            "formatted": "28800.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 2880000,
+            "formatted": "28800.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-04",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 3420000,
+            "formatted": "34200.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 3420000,
+            "formatted": "34200.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-05",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 3960000,
+            "formatted": "39600.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 3960000,
+            "formatted": "39600.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-06",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 4500000,
+            "formatted": "45000.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 4500000,
+            "formatted": "45000.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-07",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 5040000,
+            "formatted": "50400.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 5040000,
+            "formatted": "50400.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-08",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 5580000,
+            "formatted": "55800.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 5580000,
+            "formatted": "55800.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-09",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 6120000,
+            "formatted": "61200.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 6120000,
+            "formatted": "61200.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-10",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 6660000,
+            "formatted": "66600.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 6660000,
+            "formatted": "66600.00"
+          },
+          "short": false
+        },
+        {
+          "month": "2027-11",
+          "income": {
+            "sources": [
+              {
+                "source": "Salary",
+                "amount": {
+                  "amount": 1000000,
+                  "formatted": "10000.00"
+                },
+                "fixedTransfer": false
+              }
+            ],
+            "total": {
+              "amount": 1000000,
+              "formatted": "10000.00"
+            },
+            "fixedTransfer": {
+              "amount": 0,
+              "formatted": "0.00"
+            }
+          },
+          "planned": {
+            "amount": 460000,
+            "formatted": "4600.00"
+          },
+          "setAsides": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "earmarks": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "extra": {
+            "amount": 0,
+            "formatted": "0.00"
+          },
+          "end": {
+            "amount": 7200000,
+            "formatted": "72000.00"
+          },
+          "endWithoutTransfer": {
+            "amount": 7200000,
+            "formatted": "72000.00"
+          },
+          "short": false
+        }
+      ],
+      "lowest": {
+        "month": "2026-11",
+        "end": {
+          "amount": 720000,
+          "formatted": "7200.00"
+        }
+      },
+      "lowestWithoutTransfer": {
+        "month": "2026-11",
+        "end": {
+          "amount": 720000,
+          "formatted": "7200.00"
+        }
+      },
+      "firstShortMonth": null
+    },
+    "lowUnavailable": null,
+    "floor": null,
+    "notes": [
+      {
+        "effect": "always",
+        "text": "Income after today is expected, not landed: it counts in the month the plan expects it."
+      },
+      {
+        "effect": "always",
+        "text": "Every month is assumed to fund its plan in full."
+      },
+      {
+        "effect": "less",
+        "text": "Spending outside the plan's lines is not included."
+      },
+      {
+        "effect": "longer",
+        "text": "Money already in category balances is not counted."
+      },
+      {
+        "effect": "always",
+        "text": "Savings outside Actual are not counted."
+      }
+    ]
+  }
+}

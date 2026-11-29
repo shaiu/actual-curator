@@ -1,0 +1,418 @@
+{
+  "route": "GET /v1/budget/year",
+  "status": 200,
+  "body": {
+    "year": "2026",
+    "partial": true,
+    "lines": [
+      {
+        "categoryId": "rent",
+        "label": "Needs / Rent",
+        "kind": "fixed",
+        "planned": {
+          "amount": 3360000,
+          "formatted": "33600.00"
+        },
+        "budgetedToDate": {
+          "amount": 0,
+          "formatted": "0.00"
+        },
+        "spentToDate": {
+          "amount": 0,
+          "formatted": "0.00"
+        },
+        "left": {
+          "amount": 3360000,
+          "formatted": "33600.00"
+        }
+      },
+      {
+        "categoryId": "groc",
+        "label": "Needs / Groceries",
+        "kind": "variable",
+        "planned": {
+          "amount": 1200000,
+          "formatted": "12000.00"
+        },
+        "budgetedToDate": {
+          "amount": 1100000,
+          "formatted": "11000.00"
+        },
+        "spentToDate": {
+          "amount": 220000,
+          "formatted": "2200.00"
+        },
+        "left": {
+          "amount": 980000,
+          "formatted": "9800.00"
+        }
+      },
+      {
+        "categoryId": "fun",
+        "label": "Wants / Fun",
+        "kind": "variable",
+        "planned": {
+          "amount": 600000,
+          "formatted": "6000.00"
+        },
+        "budgetedToDate": {
+          "amount": 550000,
+          "formatted": "5500.00"
+        },
+        "spentToDate": {
+          "amount": 0,
+          "formatted": "0.00"
+        },
+        "left": {
+          "amount": 600000,
+          "formatted": "6000.00"
+        }
+      },
+      {
+        "categoryId": "prot",
+        "label": "Needs / Insurance",
+        "kind": "variable",
+        "planned": {
+          "amount": 360000,
+          "formatted": "3600.00"
+        },
+        "budgetedToDate": {
+          "amount": 330000,
+          "formatted": "3300.00"
+        },
+        "spentToDate": {
+          "amount": 0,
+          "formatted": "0.00"
+        },
+        "left": {
+          "amount": 360000,
+          "formatted": "3600.00"
+        }
+      }
+    ],
+    "outside": {
+      "spentToDate": {
+        "amount": -220000,
+        "formatted": "-2200.00"
+      }
+    },
+    "income": [
+      {
+        "source": "Salary",
+        "fixedTransfer": false,
+        "planned": {
+          "amount": 18000000,
+          "formatted": "180000.00"
+        },
+        "toDate": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      }
+    ],
+    "totals": {
+      "planned": {
+        "amount": 5520000,
+        "formatted": "55200.00"
+      },
+      "budgetedToDate": {
+        "amount": 1980000,
+        "formatted": "19800.00"
+      },
+      "spentToDate": {
+        "amount": 220000,
+        "formatted": "2200.00"
+      },
+      "incomePlanned": {
+        "amount": 18000000,
+        "formatted": "180000.00"
+      },
+      "incomeToDate": {
+        "amount": 0,
+        "formatted": "0.00"
+      },
+      "left": {
+        "amount": 5300000,
+        "formatted": "53000.00"
+      },
+      "plannedGap": {
+        "amount": -12480000,
+        "formatted": "-124800.00"
+      }
+    },
+    "months": [
+      {
+        "month": "2026-01",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-02",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-03",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-04",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-05",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-06",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-07",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-08",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-09",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-10",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-11",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": {
+          "amount": 180000,
+          "formatted": "1800.00"
+        },
+        "spent": {
+          "amount": 20000,
+          "formatted": "200.00"
+        },
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": {
+          "amount": 0,
+          "formatted": "0.00"
+        }
+      },
+      {
+        "month": "2026-12",
+        "planned": {
+          "amount": 460000,
+          "formatted": "4600.00"
+        },
+        "budgeted": null,
+        "spent": null,
+        "incomePlanned": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        },
+        "incomeLanded": null
+      }
+    ],
+    "missingMonths": [],
+    "earmarks": [],
+    "notes": [
+      "Planned amounts after this month assume each month is funded at plan. Only applies and moves made through the curator change these figures; outside the plan's lines is one combined figure."
+    ]
+  }
+}

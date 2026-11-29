@@ -1,0 +1,71 @@
+{
+  "route": "GET /v1/budget/plan",
+  "status": 200,
+  "body": {
+    "plan": {
+      "version": 2,
+      "categories": [
+        {
+          "categoryId": "rent",
+          "kind": "fixed",
+          "priority": 1,
+          "amount": 2800
+        },
+        {
+          "categoryId": "groc",
+          "kind": "variable",
+          "priority": 2,
+          "amount": 1000,
+          "byMonth": {
+            "12": 1500
+          }
+        },
+        {
+          "categoryId": "fun",
+          "kind": "variable",
+          "priority": 3,
+          "amount": 500,
+          "until": "2027-06"
+        },
+        {
+          "categoryId": "prot",
+          "kind": "variable",
+          "priority": 2,
+          "amount": 300,
+          "protected": true
+        },
+        {
+          "categoryId": "biz",
+          "kind": "excluded",
+          "priority": 9
+        }
+      ],
+      "incomeSources": [
+        {
+          "name": "Salary",
+          "payee": "Employer",
+          "expectedAmount": 15000,
+          "expectedDay": 10
+        },
+        {
+          "name": "Bonus",
+          "payee": "Employer",
+          "expectedAmount": 8000,
+          "expectedDay": 20,
+          "from": "2026-12",
+          "months": [
+            "03",
+            "09"
+          ]
+        }
+      ],
+      "thresholds": {
+        "watchPct": 15,
+        "watchMin": 150,
+        "offPct": 10,
+        "projectFromDay": 7
+      },
+      "floor": 5000
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "route": "POST /v1/budget/earmarks",
+  "status": 200,
+  "body": {
+    "earmark": {
+      "earmarkId": "em-0123456789",
+      "label": "Fridge",
+      "amount": {
+        "amount": 90000,
+        "formatted": "900.00"
+      },
+      "line": "Needs / Groceries",
+      "source": "line",
+      "expires": "2026-11-29"
+    },
+    "moves": [
+      {
+        "from": {
+          "label": "Wants / Fun",
+          "balance": {
+            "amount": 40000,
+            "formatted": "400.00"
+          }
+        },
+        "to": {
+          "label": "Needs / Groceries",
+          "balance": {
+            "amount": 90000,
+            "formatted": "900.00"
+          }
+        },
+        "amount": {
+          "amount": 10000,
+          "formatted": "100.00"
+        }
+      }
+    ]
+  }
+}
