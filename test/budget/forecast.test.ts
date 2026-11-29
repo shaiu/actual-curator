@@ -101,6 +101,23 @@ test('a fixed transfer is left out of the run without it', () => {
   expect(f.base.lowestWithoutTransfer).toEqual({ month: MONTH, end: 1600000 });
 });
 
+test('a fixed transfer that already landed in an income category is taken out of the run without it', () => {
+  const sources = [salary, { name: 'Transfer', payee: 'Self', expectedAmount: 3000, expectedDay: 5, fixedTransfer: true }];
+  const snap = { month: MONTH, toBudget: 100000, categories: [cat('rent', 'Needs / Rent', 280000, 0), cat('sal', 'Income', 0, 0, { isIncome: true })] };
+  const landed = (category: string | null) => row({ id: 'tr', date: '2026-11-05', payee: 'Self', importedPayee: 'Self', amount: 300000, category });
+  const f = forecast(base({ snap, currentRows: [landed('sal')] }, { incomeSources: sources }));
+  const [m0, m1] = f.base.months;
+  // The landed deposit is already in available; month 1 expects another transfer.
+  expect(m0).toMatchObject({ end: 1600000, endWithoutTransfer: 1300000 });
+  expect(m1!.end - m1!.endWithoutTransfer).toBe(600000);
+  expect(f.base.lowestWithoutTransfer).toEqual({ month: MONTH, end: 1300000 });
+  // A deposit with no category (or in a non-income category) is outside Actual's totals, so nothing is taken out for it.
+  for (const category of [null, 'rent']) {
+    const g = forecast(base({ snap, currentRows: [landed(category)] }, { incomeSources: sources }));
+    expect(g.base.months[0]).toMatchObject({ end: 1600000, endWithoutTransfer: 1600000 });
+  }
+});
+
 test('the low run takes the lower of the plan and the average, and leaves fixed transfers alone', () => {
   const f = forecast(base({ averages: new Map([['Salary', 1000000], ['Transfer', 1]]) }, { incomeSources: [salary,
     { name: 'Transfer', payee: 'Self', expectedAmount: 3000, expectedDay: 5, fixedTransfer: true }] }));

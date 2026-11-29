@@ -76,12 +76,20 @@ export function forecast(i: ForecastInput, extra?: { month: string; amount: numb
   const planned = schedule(false);
   const setAsides = schedule(true);
   // This month: only the sources with nothing landed yet add money; what landed is already in `available`.
-  const waiting = new Set(incomeStatus(plan, month, currentRows.filter(r => !offbudget.has(r.account))).expected);
+  const { landed, expected } = incomeStatus(plan, month, currentRows.filter(r => !offbudget.has(r.account)));
+  const waiting = new Set(expected);
+  // A fixed transfer that landed this month is inside `available` only when Actual counts it: a deposit in an income
+  // category. One with no category, or in another category, is outside Actual's income total, so it is not taken out.
+  const incomeIds = new Set(snap.categories.filter(c => c.isIncome).map(c => c.id));
+  const categoryOf = new Map(currentRows.map(r => [r.id, r.category]));
+  const landedTransfer = landed
+    .filter(l => l.source.fixedTransfer && incomeIds.has(categoryOf.get(l.row.id) ?? ''))
+    .reduce((sum, l) => sum + l.row.amount, 0);
 
   /** `cap` limits what a source brings in a month; the low run caps each source that is not a fixed transfer at its average. */
   const run = (cap: (s: IncomeSource, amount: number) => number): Run => {
     let end = start.available;
-    let endWithoutTransfer = start.available;
+    let endWithoutTransfer = start.available - landedTransfer;
     const months: ForecastMonth[] = [];
     for (let k = 0; k <= FORECAST_MONTHS; k++) {
       const m = addMonths(month, k);
