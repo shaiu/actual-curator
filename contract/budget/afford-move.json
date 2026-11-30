@@ -1,0 +1,42 @@
+{
+  "route": "GET /v1/budget/afford",
+  "status": 200,
+  "body": {
+    "verdict": "yes",
+    "rung": "move",
+    "status": "covered",
+    "amount": {
+      "amount": 90000,
+      "formatted": "900.00"
+    },
+    "month": "2026-11",
+    "line": {
+      "categoryId": "groc",
+      "label": "Needs / Groceries",
+      "available": {
+        "amount": 80000,
+        "formatted": "800.00"
+      },
+      "leftAfter": {
+        "amount": 0,
+        "formatted": "0.00"
+      }
+    },
+    "moves": [
+      {
+        "from": "fun",
+        "fromLabel": "Wants / Fun",
+        "to": "groc",
+        "toLabel": "Needs / Groceries",
+        "amount": {
+          "amount": 10000,
+          "formatted": "100.00"
+        }
+      }
+    ],
+    "year": null,
+    "uncovered": null,
+    "earmarks": [],
+    "notes": []
+  }
+}

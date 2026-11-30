@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- The plan can give a line a different amount in named months, a first and a last month, and a floor. Saved plans
+  keep working unchanged.
+- A forecast of the next 12 months, a view of the whole year per line, and one answer to "can we afford this":
+  from the line, by moving money from other lines, or from the year's room above the floor.
+- A yes can be set aside so the same money is not promised twice. Set-aside money cannot be moved away.
+- Before updating, keep the backup Home Assistant offers: a plan saved after this update cannot be read by 0.6.x.
+
 ## 0.6.3
 
 - The estimate now says when money is left in any spending category, not only in the planned ones.

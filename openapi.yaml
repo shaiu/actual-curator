@@ -24,6 +24,59 @@ components:
     Error:
       type: object
       properties: { error: { type: object, properties: { code: { type: string }, message: { type: string } } } }
+    Plan:
+      type: object
+      description: |
+        The budget plan. Amounts are SHEKELS with at most 2 decimals (the plan is human-edited); every response that
+        derives from it uses Money. `version` is 2: a version 1 plan loads as 2 with every line and source unchanged,
+        and the file on disk is rewritten by the next PUT. PUT /plan refuses a key this schema does not list (400
+        bad_request), so a misspelled field is never silently dropped.
+      required: [version, categories, incomeSources]
+      properties:
+        version: { type: integer, enum: [1, 2], description: "1 or 2 is accepted; it is always 2 when read back" }
+        categories: { type: array, items: { $ref: "#/components/schemas/PlanCategory" } }
+        incomeSources: { type: array, items: { $ref: "#/components/schemas/PlanIncomeSource" } }
+        thresholds: { type: object, description: "Pace thresholds (watchPct, watchMin, offPct, projectFromDay); defaults apply" }
+        floor: { type: number, minimum: 0, description: "The lowest amount of unassigned money (after every line is funded at plan) the next 12 months should keep; money in lines and savings outside Actual are not part of it. At most 2 decimals. Absent means no floor: there is no default, and the year rung of /afford answers unknown" }
+    PlanCategory:
+      type: object
+      required: [categoryId, kind, priority]
+      properties:
+        categoryId: { type: string }
+        kind: { type: string, enum: [fixed, variable, setaside, excluded] }
+        priority: { type: integer }
+        amount: { type: number, description: "Shekels per month. Required for fixed and variable" }
+        byMonth: { type: object, description: "Fixed and variable only. Shekels in one calendar month instead of `amount`, keyed by month number: {\"12\": 1500}. Other months use `amount`", additionalProperties: { type: number, minimum: 0 }, propertyNames: { enum: ["01","02","03","04","05","06","07","08","09","10","11","12"] } }
+        from: { type: string, example: "2026-12", description: "Fixed and variable only. First month (YYYY-MM, inclusive) the line counts" }
+        until: { type: string, example: "2027-06", description: "Fixed and variable only. Last month (YYYY-MM, inclusive) the line counts. Not before `from`" }
+        target: { type: number, description: "Setaside: shekels to reach by `due`" }
+        due: { type: string, description: "Setaside: YYYY-MM" }
+        protected: { type: boolean, description: "A protected line is never a source of a move" }
+        note: { type: string }
+    PlanIncomeSource:
+      type: object
+      required: [name, payee, expectedAmount, expectedDay]
+      properties:
+        name: { type: string }
+        payee: { type: string }
+        expectedAmount: { type: number }
+        expectedDay: { type: integer, minimum: 1, maximum: 31 }
+        fixedTransfer: { type: boolean }
+        account: { type: string, description: "Actual account id; only deposits in it count as this source landing" }
+        from: { type: string, example: "2026-12", description: "First month (YYYY-MM, inclusive) the source is expected" }
+        until: { type: string, description: "Last month (YYYY-MM, inclusive) the source is expected. Not before `from`" }
+        months: { type: array, minItems: 1, uniqueItems: true, items: { type: string, enum: ["01","02","03","04","05","06","07","08","09","10","11","12"] }, description: "The calendar months the source is expected in; every month when absent" }
+    EarmarkView:
+      type: object
+      description: An earmark as the routes show it. `line` is the label of the line it holds money in, or null for a year earmark (and for a line that is no longer a line of the budget).
+      properties:
+        earmarkId: { type: string, example: "em-0123456789", description: "em- and ten hex digits" }
+        label: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+        line: { type: [string, "null"] }
+        source: { type: string, enum: [line, year] }
+        expires: { type: string, format: date, description: "Last day it holds, in Jerusalem time" }
+        closed: { type: object, description: "Present once closed", properties: { at: { type: string, format: date-time }, by: { type: string }, reason: { type: string, enum: [bought, cancelled] } } }
     BudgetStatusKind: { type: string, enum: [ok, watch, off] }
     PaceLine:
       type: object
@@ -341,18 +394,30 @@ paths:
         "200": { description: OK }
   /v1/budget/plan:
     get:
-      summary: The saved budget plan, or null when none is saved. Plan amounts are in SHEKELS (not minor units). An income source may carry an optional `account` (Actual account id) so only deposits in that account count
+      summary: |
+        The saved budget plan, or null when none is saved. Plan amounts are in SHEKELS (not minor units); this is the one
+        place a plan amount is not Money. The plan is version 2 (a saved version 1 plan reads back as 2, unchanged). A
+        fixed or variable line may carry `byMonth` (shekels in one calendar month), `from` and `until`; an income source
+        may carry `from`, `until` and `months`; the plan may carry a `floor`. An income source may carry an optional
+        `account` (Actual account id) so only deposits in that account count.
       responses:
-        "200": { description: "OK: {plan: Plan | null}" }
+        "200":
+          description: "OK: {plan: Plan | null}"
+          content: { application/json: { schema: { type: object, properties: { plan: { oneOf: [{ $ref: "#/components/schemas/Plan" }, { type: "null" }] } } } } }
     put:
-      summary: Save the plan (shekels, at most 2 decimals). Records by/why in the plan history. Errors 400 bad_request, 409 stale_plan
+      summary: |
+        Save the plan (shekels, at most 2 decimals). Records by/why in the plan history. Accepts version 1 or 2 and saves
+        version 2. A key the plan schema does not list, at the plan, a category or an income source, is refused with 400
+        bad_request (a misspelled `byMonth` or `until` is never silently dropped). Also 400 bad_request for `from` after
+        `until`, `byMonth`/`from`/`until` on a setaside or excluded line, a duplicate `months` entry or a floor with more
+        than 2 decimals. 409 stale_plan when a plan category is missing or hidden in Actual.
       requestBody:
         content:
           application/json:
             schema:
               type: object
               required: [plan, by, why]
-              properties: { plan: { type: object }, by: { type: string }, why: { type: string } }
+              properties: { plan: { $ref: "#/components/schemas/Plan" }, by: { type: string }, why: { type: string } }
       responses:
         "200": { description: "OK: {plan}" }
         "400": { $ref: "#/components/responses/Error" }
@@ -413,8 +478,9 @@ paths:
         Move SHEKELS (request body) between categories; the response uses Money objects. Syncs first. `from` must be a plan
         category that is neither excluded nor protected; `to` may be any visible expense category. Errors 400 bad_request /
         past_month / bad_category (unknown, hidden or income category, or `to` excluded) / protected_source (`from` is
-        protected, excluded or not in the plan) / insufficient_balance, 409 no_plan / stale_plan, 503 sync_failed. A write
-        Actual could not confirm returns 500 and is journaled with outcome "unconfirmed"
+        protected, excluded or not in the plan) / insufficient_balance, 409 no_plan / stale_plan / earmarked (the amount is
+        more than the source holds minus what open line earmarks hold on it; the message names those earmarks and the most
+        that can move), 503 sync_failed. A write Actual could not confirm returns 500 and is journaled with outcome "unconfirmed"
       requestBody:
         content:
           application/json:
@@ -486,11 +552,198 @@ paths:
         "400": { $ref: "#/components/responses/Error", description: "400 too_many_rows" }
         "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan / not_enough_history / no_income_sources" }
         "503": { $ref: "#/components/responses/Error" }
+  /v1/budget/forecast:
+    get:
+      summary: |
+        The plan month by month for this month and the 12 months after it, as an ESTIMATE. Month 0 starts at the money
+        available now (the runway's carry-over) plus income the plan expects this month that has not landed, less money set
+        aside for purchases this year. Each later month adds the expected income and takes off the plan's lines and
+        set-asides, assuming every month funds its plan in full. base counts each source at the amount the plan expects in
+        that month; low counts each source that is not a fixed transfer at the lower of that and its three-month average
+        (null with lowUnavailable not_enough_history when the history does not reach back three complete months).
+        endWithoutTransfer leaves fixed-transfer income out from month 0. short is end below 0. lowest covers months 0 to 12.
+        floor is the plan's reserve as Money, or null when the plan has none. Each month uses the plan's v2 schedule: a
+        line counts its `byMonth` amount for that month, or its `amount`, and only between its `from` and `until`; a source
+        counts only in its `months` and between its `from` and `until`. Every money field is {amount, formatted}. earmarks
+        in each month is the year earmarks that are open (a line earmark sits inside its line's balance). Always the
+        current month. Syncs first. notes say what the forecast leaves out.
+      responses:
+        "200": { description: "OK: {month, start:{carryOverOut,negativeBalances,stillNeeded,available}, base:Run, low:Run|null, lowUnavailable, floor (Money or null), notes:[{effect,text}]}; Run = {months:[{month,income:{sources:[{source,amount,fixedTransfer}],total,fixedTransfer},planned,setAsides,earmarks,extra,end,endWithoutTransfer,short}], lowest:{month,end}, lowestWithoutTransfer:{month,end}, firstShortMonth}; amounts are Money" }
+        "400": { $ref: "#/components/responses/Error", description: "400 too_many_rows" }
+        "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/budget/year:
+    get:
+      summary: |
+        The plan's year: for each line what the year plans, what was budgeted and spent to date and what is left
+        (left = planned - spentToDate); everything outside the lines as one combined spentToDate; each income source
+        planned against landed; plannedGap is planned lines less planned income. Months after the current one are the
+        plan's schedule at plan. A past month with no data plans 0 and is listed in missingMonths. year is a four-digit
+        year from the first transaction's year to next year, default the current year (else 400 bad_year). A line counts
+        only in the months its plan schedule gives it (`byMonth`, `from`, `until`), and a source only in its `months`.
+        Every money field is {amount, formatted}. earmarks lists the open earmarks. Syncs first.
+      parameters: [{ name: year, in: query, schema: { type: string, example: "2026" } }]
+      responses:
+        "200": { description: "OK: {year, partial, lines:[{categoryId,label,kind,planned,budgetedToDate,spentToDate,left}], outside:{spentToDate}, income:[{source,fixedTransfer,planned,toDate}], totals:{planned,budgetedToDate,spentToDate,left,incomePlanned,incomeToDate,plannedGap}, months:[{month,planned,budgeted|null,spent|null,incomePlanned,incomeLanded|null}], missingMonths, earmarks, notes:[string]}; amounts are Money; year notes are plain strings" }
+        "400": { $ref: "#/components/responses/Error", description: "400 bad_year (year is not a four-digit year from the first transaction's year to next year) / too_many_rows" }
+        "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/budget/afford:
+    get:
+      summary: |
+        Can we afford this cost? One verdict from a ladder that stops at the first rung that holds. Read-only. Syncs first.
+        Every money field in the answer is {amount, formatted}; the caller does no arithmetic (what is left, the room and
+        the uncovered amount are all fields).
+        1. envelope: the line (after open earmarks) already holds amount. Current month with categoryId only.
+        2. move: other lines' slack covers the rest. The moves are listed in `moves`, in whole 10 shekels. A protected
+        line is never a source.
+        3. year: the forecast, with the part of the cost the line does not hold taken out of its month, stays at or above
+        the plan's floor. With no floor in the plan the verdict is unknown and the status no_floor. If the forecast would
+        go below the floor, the verdict is no, the rung none and the status not_covered, with `uncovered` the shortfall.
+        year.reliesOn is the expected, not landed, income counted up to the lowest month. year.room is the floor's
+        headroom after the cost (null with no floor).
+        `line.leftAfter` may be null. It is the line's final state: on the envelope rung it is what the line holds after
+        the purchase; on the move rung it is what the line holds after the move and the purchase; on the year rung it is
+        null, because the line's part of the cost is `year.fromLine` and the year funds the rest. `line` itself is null
+        when no categoryId is given and for a later month.
+        amount is shekels > 0 with at most 2 decimals (else 400 bad_request). month is YYYY-MM from this month to 12 months
+        on (else 400 bad_month); a later month skips the envelope and move rungs and says so in notes. A categoryId that
+        is not a line of the budget (unknown, excluded or unplanned) always gets the same refusal, 400 bad_category "not a
+        line of this budget"; the answer never says which it was.
+      parameters:
+        - { name: amount, in: query, required: true, schema: { type: number, exclusiveMinimum: 0, example: 1500 }, description: "Shekels, at most 2 decimals" }
+        - { name: month, in: query, schema: { type: string, example: "2026-11" }, description: "YYYY-MM, this month to 12 months on; default this month" }
+        - { name: categoryId, in: query, schema: { type: string }, description: "A line of the budget (a plan category that is not excluded). Without it only the year rung applies" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  verdict: { type: string, enum: [yes, no, unknown] }
+                  rung: { type: string, enum: [envelope, move, year, none] }
+                  status: { type: string, enum: [covered, no_floor, not_covered] }
+                  amount: { $ref: "#/components/schemas/Money" }
+                  month: { type: string, example: "2026-11" }
+                  line:
+                    type: [object, "null"]
+                    properties:
+                      categoryId: { type: string }
+                      label: { type: string }
+                      available: { $ref: "#/components/schemas/Money", description: "What the line holds now, after open earmarks" }
+                      leftAfter: { description: "The line's final state; null on the year rung. See the route description", oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+                  moves:
+                    type: array
+                    description: Empty unless the rung is move
+                    items:
+                      type: object
+                      properties:
+                        from: { type: string, description: categoryId }
+                        fromLabel: { type: string }
+                        to: { type: string, description: categoryId }
+                        toLabel: { type: string }
+                        amount: { $ref: "#/components/schemas/Money" }
+                  year:
+                    type: [object, "null"]
+                    description: Set on the year rung and when nothing covers the cost; null on the envelope and move rungs
+                    properties:
+                      lowest: { type: object, description: "{month, end}: the lowest month end of the forecast with the cost taken out" }
+                      lowestWithout: { type: object, description: "{month, end}: the same without the cost" }
+                      alreadyBelowFloor: { type: boolean }
+                      floor: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+                      room: { description: "Floor headroom after the cost; null with no floor", oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+                      reliesOn: { type: array, items: { type: object, properties: { source: { type: string }, amount: { $ref: "#/components/schemas/Money" } } } }
+                      atLowIncome: { type: [boolean, "null"], description: "Whether it still holds on the low run; null when there is no low run or no floor" }
+                      withoutTransfer: { type: [boolean, "null"], description: "Whether it still holds without fixed-transfer income; null with no floor" }
+                      fromLine: { $ref: "#/components/schemas/Money", description: "The part of the cost the line pays itself" }
+                  uncovered: { description: "How much of the cost nothing covers; set only when the status is not_covered", oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+                  earmarks: { type: array, items: { $ref: "#/components/schemas/EarmarkView" }, description: "The open earmarks the answer already took into account" }
+                  notes: { type: array, items: { type: string }, description: "Plain strings. /forecast and /runway notes are {effect, text} objects; these are not" }
+        "400": { $ref: "#/components/responses/Error", description: "400 bad_request (amount) / bad_month / bad_category (not a line of this budget) / too_many_rows" }
+        "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
+        "500": { $ref: "#/components/responses/Error", description: "500 internal, including a damaged earmarks file" }
+        "503": { $ref: "#/components/responses/Error", description: "503 sync_failed" }
+  /v1/budget/earmarks:
+    post:
+      summary: |
+        Earmark a yes: set money aside for one purchase so it is not promised twice. Takes SHEKELS; the response uses Money
+        ({amount, formatted}). Under the write lock it syncs, asks afford again against the open earmarks and accepts
+        only the same answer: source line with no moves needs rung envelope; source line with moves needs rung move and the
+        same {from,to,amount} set (any difference, even by 10 shekels, is a no); source year (categoryId null, no moves)
+        needs rung year and status covered. Anything else is 409 no_longer_fits "the budget changed since this was
+        offered; ask again", and nothing is written. When two people confirm the same money in turn, the first gets 200
+        and the second gets 409 no_longer_fits. Accepted moves are written to Actual in one setBudgeted call and journaled
+        as moves, so /history shows them. expires is YYYY-MM-DD from today to today + 31 in Jerusalem (default today + 14),
+        else 400 bad_request. An unreadable body (zero or negative amount, more than 2 decimals, a label over 80
+        characters, a line earmark without a categoryId, a year earmark with one) is 400 bad_request. A categoryId that
+        is not a line of the budget is 400 bad_category "not a line of this budget", the same refusal as /afford. 409
+        no_plan / stale_plan, 503 sync_failed. A write Actual could not confirm returns 500, journals each move as
+        "unconfirmed" and stores no earmark.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, label, categoryId, source, by]
+              properties:
+                amount: { type: number, exclusiveMinimum: 0, description: "Shekels, at most 2 decimals" }
+                label: { type: string, minLength: 1, maxLength: 80 }
+                categoryId: { type: [string, "null"], description: "A line of the budget for source line; null for source year" }
+                source: { type: string, enum: [line, year] }
+                moves: { type: array, description: "The moves of the afford answer being confirmed, in shekels; empty for an envelope or year yes", items: { type: object, required: [from, to, amount], properties: { from: { type: string }, to: { type: string }, amount: { type: number, exclusiveMinimum: 0 } } } }
+                by: { type: string }
+                expires: { type: string, format: date }
+      responses:
+        "200":
+          description: "OK: {earmark, moves}. moves[].balance is the category's balance after the move"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  earmark: { $ref: "#/components/schemas/EarmarkView" }
+                  moves:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        from: { type: object, properties: { label: { type: string }, balance: { $ref: "#/components/schemas/Money" } } }
+                        to: { type: object, properties: { label: { type: string }, balance: { $ref: "#/components/schemas/Money" } } }
+                        amount: { $ref: "#/components/schemas/Money" }
+        "400": { $ref: "#/components/responses/Error", description: "400 bad_request / bad_category (not a line of this budget)" }
+        "409": { $ref: "#/components/responses/Error", description: "409 no_longer_fits (the budget changed since this was offered; ask again) / no_plan / stale_plan" }
+        "500": { $ref: "#/components/responses/Error", description: "500 internal: a write Actual could not confirm, or a damaged earmarks file" }
+        "503": { $ref: "#/components/responses/Error", description: "503 sync_failed" }
+  /v1/budget/earmarks/{id}/close:
+    post:
+      summary: |
+        Close an earmark by hand, bought or cancelled, which frees its money. Writes nothing to Actual. An expired earmark
+        can still be closed. 400 bad_request for a body without by and a reason of bought or cancelled, 404 no_earmark for
+        an unknown id, 409 already_closed when it is closed already (the first close stands).
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, example: "em-0123456789" } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [by, reason]
+              properties:
+                by: { type: string }
+                reason: { type: string, enum: [bought, cancelled] }
+      responses:
+        "200":
+          description: "OK: {earmark} with closed:{at,by,reason}"
+          content: { application/json: { schema: { type: object, properties: { earmark: { $ref: "#/components/schemas/EarmarkView" } } } } }
+        "400": { $ref: "#/components/responses/Error", description: "400 bad_request" }
+        "404": { $ref: "#/components/responses/Error", description: "404 no_earmark" }
+        "409": { $ref: "#/components/responses/Error", description: "409 already_closed" }
   /v1/budget/status:
     get:
       summary: |
-        Pace per category, suggested moves (empty for a past month) and unacked events. Syncs first (a sync failure is a
-        500). Amounts are Money objects {amount (agorot), formatted}. Errors 400 bad_request, 409 no_plan / stale_plan
+        Pace per category, suggested moves (empty for a past month; never money an open line earmark holds) and unacked
+        events. Syncs first (a sync failure is a 500). Amounts are Money objects {amount (agorot), formatted}. Errors 400 bad_request, 409 no_plan / stale_plan
       parameters: [{ name: month, in: query, schema: { type: string, example: "2026-11" } }]
       responses:
         "200":

@@ -1,0 +1,73 @@
+{
+  "route": "GET /v1/budget/afford",
+  "status": 200,
+  "body": {
+    "verdict": "yes",
+    "rung": "year",
+    "status": "covered",
+    "amount": {
+      "amount": 900000,
+      "formatted": "9000.00"
+    },
+    "month": "2026-11",
+    "line": {
+      "categoryId": "groc",
+      "label": "Needs / Groceries",
+      "available": {
+        "amount": 80000,
+        "formatted": "800.00"
+      },
+      "leftAfter": null
+    },
+    "moves": [],
+    "year": {
+      "lowest": {
+        "month": "2026-11",
+        "end": {
+          "amount": 680000,
+          "formatted": "6800.00"
+        }
+      },
+      "lowestWithout": {
+        "month": "2026-11",
+        "end": {
+          "amount": 1500000,
+          "formatted": "15000.00"
+        }
+      },
+      "alreadyBelowFloor": false,
+      "floor": {
+        "amount": 500000,
+        "formatted": "5000.00"
+      },
+      "room": {
+        "amount": 180000,
+        "formatted": "1800.00"
+      },
+      "reliesOn": [
+        {
+          "source": "Salary",
+          "amount": {
+            "amount": 1500000,
+            "formatted": "15000.00"
+          }
+        }
+      ],
+      "atLowIncome": true,
+      "withoutTransfer": true,
+      "fromLine": {
+        "amount": 80000,
+        "formatted": "800.00"
+      }
+    },
+    "uncovered": null,
+    "earmarks": [],
+    "notes": [
+      "Income after today is expected, not landed: it counts in the month the plan expects it.",
+      "Every month is assumed to fund its plan in full.",
+      "Spending outside the plan's lines is not included.",
+      "Money already in category balances is not counted.",
+      "Savings outside Actual are not counted."
+    ]
+  }
+}

@@ -193,7 +193,7 @@ test('too_many_rows, no_plan, stale_plan and a failed sync are errors', async ()
 });
 
 const ALWAYS_LESS = { effect: 'less', text: "Spending outside the plan's lines is not in the monthly gap." };
-const ALWAYS = { effect: 'always', text: 'The plan and its income sources are used as saved: a line or source that has ended or not started counts as written. Savings outside Actual are not counted.' };
+const ALWAYS = { effect: 'always', text: "Each line counts at this month's planned amount and each income source at its expected amount every month, whatever months the plan gives them; budget_forecast follows the plan month by month. Savings outside Actual are not counted." };
 
 test('notes: with nothing uncategorized, all income landed and no balances, only the two standing ones', async () => {
   snap(s => { for (const c of s.categories) c.balance = 0; });

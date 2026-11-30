@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { lineActive } from './calendar.ts';
 import { monthsBetween } from './dates.ts';
-import type { CategoryMonth, Kind, MonthSnapshot, Plan, PlanCategory } from './types.ts';
+import type { CalendarMonth, CategoryMonth, Kind, MonthSnapshot, Plan, PlanCategory } from './types.ts';
 
 export class PlanError extends Error {
   readonly code: 'no_plan' | 'stale_plan';
@@ -67,12 +68,16 @@ export function fundingShortfall(snap: MonthSnapshot, later: number[], adds: { c
   return { now: Math.max(0, total - snap.toBudget), later: Math.max(0, fresh - Math.max(0, freeLater)) };
 }
 
-/** The month's planned amount for one plan category (minor units); used by propose and by pace. */
+/**
+ * The month's planned amount for one plan category (minor units); used by propose, pace, the runway and the forecast.
+ * 0 outside the line's from/until months; a fixed or variable line uses its `byMonth` amount for that calendar month.
+ */
 export function plannedAmount(c: PlanCategory, cat: CategoryMonth, month: string): number {
+  if (!lineActive(c, month)) return 0;
   switch (c.kind) {
     case 'fixed':
     case 'variable':
-      return Math.round((c.amount ?? 0) * 100);
+      return Math.round((c.byMonth?.[month.slice(5, 7) as CalendarMonth] ?? c.amount ?? 0) * 100);
     case 'setaside': {
       const months = Math.max(1, monthsBetween(month, c.due ?? month));
       const carryIn = cat.balance - cat.budgeted - cat.spent;

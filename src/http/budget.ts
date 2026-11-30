@@ -2,25 +2,27 @@ import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { BudgetWriteUnconfirmedError } from '../actual/store.ts';
 import type { CuratorRow } from '../actual/types.ts';
-import { addMonths, currentMonth, daysInMonth, jerusalemToday, previousMonth } from '../budget/dates.ts';
+import { afford, earmarkViews, heldByLine, lineLabels, newEarmarkId, openEarmarks, yearEarmarked } from '../budget/afford.ts';
+import { addMonths, currentMonth, daysInMonth, jerusalemToday, monthsBetween, previousMonth } from '../budget/dates.ts';
 import { buildEvents, type BudgetEvent, type IncomeRow, incomeStatus } from '../budget/events.ts';
 import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
 import { type Move, offPlan, type OffPlanLine, pace, type PaceLine, suggestMoves } from '../budget/pace.ts';
 import { availableFor, checkAccounts, checkPlan, fundingShortfall, PlanError, propose, proposalId } from '../budget/propose.ts';
-import { countedSources, runway } from '../budget/runway.ts';
-import { type MonthSnapshot, type Plan, planSchema } from '../budget/types.ts';
+import { averagedMonthList, forecast, lineSchedule } from '../budget/forecast.ts';
+import { countedSources, runway, sourceAverages } from '../budget/runway.ts';
+import { yearView } from '../budget/year.ts';
+import { type Earmark, hasAgorotPrecision, type MonthSnapshot, type Plan, planInputSchema } from '../budget/types.ts';
 import { ApiError } from './errors.ts';
 import { money } from './format.ts';
 import type { ApiDeps } from './app.ts';
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'expected YYYY-MM');
-/** Shekels with at most 2 decimals. `multipleOf(0.01)` is float-fragile, so compare in agorot. */
-const hasAgorotPrecision = (x: number) => Math.abs(Math.round(x * 100) - x * 100) < 1e-6;
+/** Shekels with at most 2 decimals (`hasAgorotPrecision` lives with the plan schema). */
 const shekels = z.number().refine(hasAgorotPrecision, 'at most 2 decimals');
 const toMinor = (shekel: number) => Math.round(shekel * 100);
 const who = z.string().trim().min(1);
 
-const putPlanBody = z.object({ plan: planSchema, by: who, why: who });
+const putPlanBody = z.object({ plan: planInputSchema, by: who, why: who });
 const applyBody = z.object({
   month: monthSchema, proposalId: z.string().min(1),
   amounts: z.record(z.string().min(1), shekels.refine(x => x >= 0, 'must be >= 0'))
@@ -31,13 +33,25 @@ const moveBody = z.object({
   amount: shekels.refine(x => x > 0, 'must be > 0'), approvedBy: who,
 });
 const ackBody = z.object({ ids: z.array(z.string().min(1)) });
+const positive = shekels.refine(x => x > 0 && Number.isSafeInteger(Math.round(x * 100)), 'must be > 0');
+const earmarkBody = z.object({
+  amount: positive, label: z.string().trim().min(1).max(80), categoryId: z.string().min(1).nullable(), source: z.enum(['line', 'year']),
+  moves: z.array(z.object({ from: z.string().min(1), to: z.string().min(1), amount: positive })).default([]),
+  by: who, expires: z.string().optional(),
+});
+const closeBody = z.object({ by: who, reason: z.enum(['bought', 'cancelled']) });
+/** An earmark holds from today to at most this many days on; with no `expires` it holds this many. */
+const EARMARK_DEFAULT_DAYS = 14;
+const EARMARK_MAX_DAYS = 31;
+const NO_LONGER_FITS = 'the budget changed since this was offered; ask again';
 
 const HISTORY_MONTHS = 6;
 const HISTORY_NOTE = "Only applies and moves made through the curator have a change record; edits made in Actual's own screen do not.";
 
 const planAmounts = (plan: Plan): number[] => [
-  ...plan.categories.flatMap(c => [c.amount, c.target]),
+  ...plan.categories.flatMap(c => [c.amount, c.target, ...Object.values(c.byMonth ?? {})]),
   ...plan.incomeSources.map(s => s.expectedAmount),
+  plan.floor,
 ].filter((x): x is number => x !== undefined);
 
 const moneyPace = (l: PaceLine) => ({ ...l, budgeted: money(l.budgeted), spent: money(l.spent), balance: money(l.balance),
@@ -145,10 +159,12 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     for (const m of months) out.push((await store.budgetMonth(m)).toBudget);
     return out;
   };
-  /** The write may have landed even though Actual did not confirm it: leave a trace, then surface the error. */
-  const guardedWrite = async (month: string, amounts: Record<string, number>, entry: object): Promise<void> => {
+  /** The write may have landed even though Actual did not confirm it: leave a trace (one entry per change), then surface the error. */
+  const guardedWrite = async (month: string, amounts: Record<string, number>, entry: object | object[]): Promise<void> => {
     try { await store.setBudgeted(month, amounts); } catch (e) {
-      if (e instanceof BudgetWriteUnconfirmedError) budget.journal({ ...entry, outcome: 'unconfirmed' }, now());
+      if (e instanceof BudgetWriteUnconfirmedError) {
+        for (const x of Array.isArray(entry) ? entry : [entry]) budget.journal({ ...x, outcome: 'unconfirmed' }, now());
+      }
       throw e;
     }
   };
@@ -254,6 +270,13 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     if (amount > from.balance) {
       throw new ApiError(400, 'insufficient_balance', `${from.label} holds ${money(from.balance).formatted}, cannot move ${money(amount).formatted}`);
     }
+    // The source is a plan line here, so naming the earmarks on it shows nothing about an excluded category.
+    const earmarked = openNow().filter(e => e.source === 'line' && e.categoryId === from.id);
+    const held = earmarked.reduce((s, e) => s + e.amount, 0);
+    if (amount > from.balance - held) {
+      throw new ApiError(409, 'earmarked', `${from.label} holds ${money(from.balance).formatted}, of which ${money(held).formatted} is earmarked`
+        + ` (${earmarked.map(e => e.label).join(', ')}); at most ${money(from.balance - held).formatted} can move`);
+    }
     const amounts = { [from.id]: from.budgeted - amount, [to.id]: to.budgeted + amount };
     const entry = { op: 'move', month: b.month, approvedBy: b.approvedBy, from: from.id, to: to.id, amount, amounts };
     await guardedWrite(b.month, amounts, entry);
@@ -323,6 +346,17 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     return c.json({ months, missingMonths, note: HISTORY_NOTE });
   });
 
+  /** The three complete months before `month`, oldest first, with their rows; null when the data does not reach back that far. */
+  const averagedMonths = async (month: string): Promise<{ month: string; rows: CuratorRow[] }[] | null> => {
+    const averaged = averagedMonthList(month);
+    // The month of the first transaction may be partial, so it is never averaged.
+    const first = await store.firstTransactionMonth();
+    if (first === null || first >= averaged[0]!) return null;
+    const past = [];
+    for (const m of averaged) past.push({ month: m, rows: await monthRowsAll(m) });
+    return past;
+  };
+
   app.get(`${g}/runway`, async c => {
     await freshSync(store);
     const month = currentMonth(now());
@@ -330,14 +364,8 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     if (!countedSources(plan).length) {
       throw new ApiError(409, 'no_income_sources', 'the plan has no income source that is not a fixed transfer');
     }
-    const averaged = [-3, -2, -1].map(n => addMonths(month, n));
-    // The month of the first transaction may be partial, so it is never averaged.
-    const first = await store.firstTransactionMonth();
-    if (first === null || first >= averaged[0]!) {
-      throw new ApiError(409, 'not_enough_history', `needs three complete months of data before ${month}`);
-    }
-    const past = [];
-    for (const m of averaged) past.push({ month: m, rows: await monthRowsAll(m) });
+    const past = await averagedMonths(month);
+    if (!past) throw new ApiError(409, 'not_enough_history', `needs three complete months of data before ${month}`);
     const r = runway({ plan, snap, totals: await store.monthTotals(month), past, currentRows: await monthRowsAll(month),
       offbudget: await offBudgetIds() });
     return c.json({ ...r, monthlyPlan: money(r.monthlyPlan),
@@ -353,13 +381,207 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
       notes: r.notes.map(({ amount, ...n }) => ({ ...n, ...(amount === undefined ? {} : { amount: money(amount) }) })) });
   });
 
+  /** The inputs the forecast and afford share: this month's rows, the income averages and the open earmarks. */
+  const forecastBase = async (month: string, snap: MonthSnapshot, plan: Plan) => {
+    const off = await offBudgetIds();
+    const past = await averagedMonths(month);
+    const incomeIds = new Set(snap.categories.filter(x => x.isIncome).map(x => x.id));
+    return { plan, snap, totals: await store.monthTotals(month), currentRows: await monthRowsAll(month), offbudget: off,
+      averages: past ? sourceAverages(plan, past, incomeIds, off) : null };
+  };
+  const openNow = () => openEarmarks(budget.earmarks(), jerusalemToday(now()));
+
+  app.get(`${g}/forecast`, async c => {
+    await freshSync(store);
+    const month = currentMonth(now());
+    const { plan, snap } = await load(month);
+    const f = forecast({ ...await forecastBase(month, snap, plan), yearEarmarks: yearEarmarked(openNow()) });
+    const moneyRun = (r: typeof f.base) => ({
+      months: r.months.map(x => ({ ...x,
+        income: { sources: x.income.sources.map(s => ({ ...s, amount: money(s.amount) })), total: money(x.income.total),
+          fixedTransfer: money(x.income.fixedTransfer) },
+        planned: money(x.planned), setAsides: money(x.setAsides), earmarks: money(x.earmarks), extra: money(x.extra),
+        end: money(x.end), endWithoutTransfer: money(x.endWithoutTransfer) })),
+      lowest: { ...r.lowest, end: money(r.lowest.end) },
+      lowestWithoutTransfer: { ...r.lowestWithoutTransfer, end: money(r.lowestWithoutTransfer.end) },
+      firstShortMonth: r.firstShortMonth });
+    return c.json({ month: f.month,
+      start: { carryOverOut: money(f.start.carryOverOut), negativeBalances: money(f.start.negativeBalances),
+        stillNeeded: money(f.start.stillNeeded), available: money(f.start.available) },
+      base: moneyRun(f.base), low: f.low && moneyRun(f.low), lowUnavailable: f.lowUnavailable,
+      floor: f.floor === null ? null : money(f.floor), notes: f.notes });
+  });
+
+  app.get(`${g}/year`, async c => {
+    const current = currentMonth(now());
+    const asked = c.req.query('year') ?? current.slice(0, 4);
+    const bad = () => new ApiError(400, 'bad_year', `year must be a four-digit year from the first transaction's year to ${Number(current.slice(0, 4)) + 1}`);
+    if (!/^\d{4}$/.test(asked)) throw bad();
+    await freshSync(store);
+    const { plan, snap } = await load(current);
+    const first = await store.firstTransactionMonth();
+    if (asked < (first ?? current).slice(0, 4) || asked > String(Number(current.slice(0, 4)) + 1)) throw bad();
+    const off = await offBudgetIds();
+    const data = new Map<string, { snap: MonthSnapshot; totals: Awaited<ReturnType<typeof store.monthTotals>>; rows: CuratorRow[] }>();
+    for (let k = 1; k <= 12; k++) {
+      const m = `${asked}-${String(k).padStart(2, '0')}`;
+      if (!dataMonth(m, first, current)) continue;
+      data.set(m, { snap: m === current ? snap : await store.budgetMonth(m), totals: await store.monthTotals(m), rows: await monthRowsAll(m) });
+    }
+    // Months after the current one come from the current snapshot, each funded at plan; only this year's months are kept.
+    const ahead = monthsBetween(current, `${asked}-12`) - 1;
+    const byId = new Map(snap.categories.map(x => [x.id, x]));
+    const ids = lineIds(plan);
+    const schedule = new Map<string, Map<string, number>>();
+    if (ahead > 0) {
+      for (const pc of plan.categories.filter(x => ids.has(x.categoryId))) {
+        const amounts = lineSchedule(pc, byId.get(pc.categoryId)!, current, ahead);
+        schedule.set(pc.categoryId, new Map(amounts.map((a, k) => [addMonths(current, k + 1), a] as const).filter(([m]) => m.startsWith(asked))));
+      }
+    }
+    const labels = new Map(snap.categories.filter(x => ids.has(x.id)).map(x => [x.id, x.label]));
+    const y = yearView({ plan, year: asked, current, data, schedule, labels, offbudget: off, earmarks: earmarkViews(openNow(), labels) });
+    return c.json({ year: y.year, partial: y.partial,
+      lines: y.lines.map(l => ({ ...l, planned: money(l.planned), budgetedToDate: money(l.budgetedToDate), spentToDate: money(l.spentToDate), left: money(l.left) })),
+      outside: { spentToDate: money(y.outside.spentToDate) },
+      income: y.income.map(s => ({ ...s, planned: money(s.planned), toDate: money(s.toDate) })),
+      totals: Object.fromEntries(Object.entries(y.totals).map(([k, v]) => [k, money(v)])),
+      months: y.months.map(x => ({ month: x.month, planned: money(x.planned), budgeted: x.budgeted === null ? null : money(x.budgeted),
+        spent: x.spent === null ? null : money(x.spent), incomePlanned: money(x.incomePlanned),
+        incomeLanded: x.incomeLanded === null ? null : money(x.incomeLanded) })),
+      missingMonths: y.missingMonths, earmarks: y.earmarks.map(e => ({ ...e, amount: money(e.amount) })), notes: y.notes });
+  });
+
+  const affordQuery = (c: Context) => {
+    const raw = c.req.query('amount');
+    const shekel = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+    if (!Number.isFinite(shekel) || shekel <= 0 || !hasAgorotPrecision(shekel) || !Number.isSafeInteger(toMinor(shekel))) {
+      throw new ApiError(400, 'bad_request', 'amount: shekels greater than 0 with at most 2 decimals');
+    }
+    const current = currentMonth(now());
+    const month = c.req.query('month') ?? current;
+    if (!monthSchema.safeParse(month).success || month < current || month > addMonths(current, 12)) {
+      throw new ApiError(400, 'bad_month', `month must be YYYY-MM from ${current} to ${addMonths(current, 12)}`);
+    }
+    return { amount: toMinor(shekel), month, categoryId: c.req.query('categoryId') ?? null };
+  };
+
+  app.get(`${g}/afford`, async c => {
+    const q = affordQuery(c);
+    await freshSync(store);
+    const month = currentMonth(now());
+    const { plan, snap } = await load(month);
+    // One refusal for excluded, unplanned and unknown ids, so the answer never says which an id is.
+    if (q.categoryId !== null && !lineIds(plan).has(q.categoryId)) throw new ApiError(400, 'bad_category', 'not a line of this budget');
+    const a = afford({ ...await forecastBase(month, snap, plan), today: jerusalemToday(now()), earmarks: openNow(), ...q });
+    return c.json({ verdict: a.verdict, rung: a.rung, status: a.status, amount: money(a.amount), month: a.month,
+      line: a.line && { ...a.line, available: money(a.line.available), leftAfter: a.line.leftAfter === null ? null : money(a.line.leftAfter) },
+      moves: a.moves.map(moneyMove),
+      year: a.year && { ...a.year, lowest: { ...a.year.lowest, end: money(a.year.lowest.end) },
+        lowestWithout: { ...a.year.lowestWithout, end: money(a.year.lowestWithout.end) },
+        floor: a.year.floor === null ? null : money(a.year.floor), room: a.year.room === null ? null : money(a.year.room),
+        reliesOn: a.year.reliesOn.map(r => ({ ...r, amount: money(r.amount) })), fromLine: money(a.year.fromLine) },
+      uncovered: a.uncovered === null ? null : money(a.uncovered),
+      earmarks: a.earmarks.map(e => ({ ...e, amount: money(e.amount) })), notes: a.notes });
+  });
+
+  /** One refusal for excluded, unplanned and unknown ids, so the answer never says which an id is. */
+  const needLine = (plan: Plan, categoryId: string | null): void => {
+    if (categoryId !== null && !lineIds(plan).has(categoryId)) throw new ApiError(400, 'bad_category', 'not a line of this budget');
+  };
+  const earmarkExpiry = (asked: string | undefined, today: string): string => {
+    const bad = () => new ApiError(400, 'bad_request', `expires: a date from ${today} to ${dayBefore(today, -EARMARK_MAX_DAYS)} as YYYY-MM-DD`);
+    if (asked === undefined) return dayBefore(today, -EARMARK_DEFAULT_DAYS);
+    const real = /^\d{4}-\d{2}-\d{2}$/.test(asked) && new Date(`${asked}T00:00:00Z`).toISOString().slice(0, 10) === asked;
+    if (!real || asked < today || asked > dayBefore(today, -EARMARK_MAX_DAYS)) throw bad();
+    return asked;
+  };
+  type Leg = { from: string; to: string; amount: number };
+  const moveKey = (x: Leg) => `${x.from}|${x.to}|${x.amount}`;
+  const sameMoves = (posted: Leg[], fresh: Leg[]): boolean => {
+    const a = posted.map(moveKey).sort();
+    const b = fresh.map(moveKey).sort();
+    return a.length === b.length && a.every((k, i) => k === b[i]);
+  };
+  const moneyEarmark = (e: ReturnType<typeof earmarkViews>[number]) => ({ ...e, amount: money(e.amount) });
+
+  // The yes is decided again here, under the write lock, against the earmarks already saved: two people who previewed the
+  // same spare money cannot both get a yes. Any difference from what was offered is a 409, never a partial write.
+  app.post(`${g}/earmarks`, c => exclusive(async () => {
+    const b = await body(c, earmarkBody);
+    needLine(needPlan(), b.categoryId);
+    if (b.source === 'line' ? b.categoryId === null : b.categoryId !== null) {
+      throw new ApiError(400, 'bad_request', b.source === 'line' ? 'a line earmark needs a categoryId' : 'a year earmark takes categoryId null');
+    }
+    const today = jerusalemToday(now());
+    const expires = earmarkExpiry(b.expires, today);
+    await freshSync(store);
+    const month = currentMonth(now());
+    const { plan, snap } = await load(month);
+    needLine(plan, b.categoryId);
+    const saved = budget.earmarks();
+    const amount = toMinor(b.amount);
+    const posted = b.moves.map(x => ({ from: x.from, to: x.to, amount: toMinor(x.amount) }));
+    const a = afford({ ...await forecastBase(month, snap, plan), today, earmarks: openEarmarks(saved, today), amount, month, categoryId: b.categoryId });
+    const accepted = b.source === 'year'
+      ? posted.length === 0 && a.rung === 'year' && a.status === 'covered'
+      : posted.length === 0 ? a.rung === 'envelope' : a.rung === 'move' && sameMoves(posted, a.moves);
+    if (!accepted) throw new ApiError(409, 'no_longer_fits', NO_LONGER_FITS);
+
+    const byId = new Map(snap.categories.map(x => [x.id, x]));
+    const delta = new Map<string, number>();
+    for (const x of posted) {
+      delta.set(x.from, (delta.get(x.from) ?? 0) - x.amount);
+      delta.set(x.to, (delta.get(x.to) ?? 0) + x.amount);
+    }
+    const amounts = Object.fromEntries([...delta].map(([id, d]) => [id, byId.get(id)!.budgeted + d]));
+    const earmark: Earmark = { earmarkId: newEarmarkId(), createdAt: now().toISOString(), amount, label: b.label, categoryId: b.categoryId,
+      source: b.source, by: b.by, expires };
+    const entries = posted.map(x => ({ op: 'move', month, approvedBy: b.by, from: x.from, to: x.to, amount: x.amount,
+      amounts: { [x.from]: amounts[x.from]!, [x.to]: amounts[x.to]! }, earmarkId: earmark.earmarkId }));
+    if (posted.length) {
+      await guardedWrite(month, amounts, entries);
+      for (const e of entries) budget.journal(e, now());
+    }
+    budget.saveEarmarks([...saved, earmark]);
+    await push();
+    const balance = new Map(snap.categories.map(x => [x.id, x.balance]));
+    const shown = posted.map(x => {
+      balance.set(x.from, balance.get(x.from)! - x.amount);
+      balance.set(x.to, balance.get(x.to)! + x.amount);
+      return { from: { label: byId.get(x.from)!.label, balance: money(balance.get(x.from)!) },
+        to: { label: byId.get(x.to)!.label, balance: money(balance.get(x.to)!) }, amount: money(x.amount) };
+    });
+    return c.json({ earmark: moneyEarmark(earmarkViews([earmark], lineLabels(plan, snap))[0]!), moves: shown });
+  }));
+
+  // Closing frees the money again. It writes nothing to Actual, and an expired earmark can still be closed.
+  app.post(`${g}/earmarks/:id/close`, c => exclusive(async () => {
+    const b = await body(c, closeBody);
+    const saved = budget.earmarks();
+    const found = saved.find(e => e.earmarkId === c.req.param('id'));
+    if (!found) throw new ApiError(404, 'no_earmark', 'no earmark with that id');
+    if (found.closed) throw new ApiError(409, 'already_closed', 'this earmark is already closed');
+    // The line's label comes from the plan and a snapshot; closing never waits on the plan being current. It is built before
+    // the save, and a failure leaves the line null, so a store error cannot turn a committed close into a 500.
+    const plan = budget.plan();
+    const labels = plan ? await store.budgetMonth(currentMonth(now())).then(snap => lineLabels(plan, snap)).catch(() => new Map<string, string>())
+      : new Map<string, string>();
+    const closed = { at: now().toISOString(), by: b.by, reason: b.reason };
+    budget.saveEarmarks(saved.map(e => (e === found ? { ...e, closed } : e)));
+    await push();
+    return c.json({ earmark: { ...moneyEarmark(earmarkViews([found], labels)[0]!), closed } });
+  }));
+
   app.get(`${g}/status`, async c => {
     const month = monthParam(c);
     await store.sync();
     const { plan, snap } = await load(month);
     const today = jerusalemToday(now());
     const lines = pace(plan, snap, today);
-    const moves = month < currentMonth(now()) ? [] : suggestMoves(plan, lines, today, availableFor(snap, await laterToBudgets(month)));
+    // Pace statuses stay as they are (an earmark must never raise a false alert); only the slack a move may take loses what earmarks hold.
+    const moves = month < currentMonth(now()) ? []
+      : suggestMoves(plan, lines, today, availableFor(snap, await laterToBudgets(month)), heldByLine(openNow()));
     // Income events look 35 days back from today, plus the queried month, plus always the previous
     // month (for the transfer check). Row ids are the event ids, so overlapping windows never duplicate an event.
     // A past month also reads the first days of the next one: a late transfer landing there still settles it.

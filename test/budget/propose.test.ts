@@ -31,6 +31,28 @@ describe('propose', () => {
     expect(r.remaining).toBe(920000);
   });
 
+  it('plannedAmount: byMonth replaces the amount in its calendar month only', () => {
+    const c = plan([{ categoryId: 'trip', kind: 'variable', priority: 1, amount: 500, byMonth: { '07': 3000 } }]).categories[0]!;
+    expect(plannedAmount(c, cat('trip'), '2027-07')).toBe(300000);
+    expect(plannedAmount(c, cat('trip'), '2027-06')).toBe(50000);
+    expect(plannedAmount(c, cat('trip'), '2028-07')).toBe(300000);
+  });
+
+  it('plannedAmount: a line is 0 outside its from/until months, inclusive at both ends', () => {
+    const ends = plan([{ categoryId: 'loan', kind: 'fixed', priority: 1, amount: 700, until: '2026-12' }]).categories[0]!;
+    expect(plannedAmount(ends, cat('loan'), '2026-12')).toBe(70000);
+    expect(plannedAmount(ends, cat('loan'), '2027-01')).toBe(0);
+    const starts = plan([{ categoryId: 'gym', kind: 'fixed', priority: 1, amount: 200, from: '2027-01' }]).categories[0]!;
+    expect(plannedAmount(starts, cat('gym'), '2026-12')).toBe(0);
+    expect(plannedAmount(starts, cat('gym'), '2027-01')).toBe(20000);
+  });
+
+  it('propose gives an inactive line nothing', () => {
+    const p = plan([{ categoryId: 'loan', kind: 'fixed', priority: 1, amount: 700, until: '2026-10' }]);
+    const r = propose(p, snap(1000000, [cat('loan')]));
+    expect(r.lines[0]).toMatchObject({ planned: 0, propose: 0, unfunded: 0 });
+  });
+
   it('setaside spreads target over months to due', () => {
     const p = plan([{ categoryId: 'car', kind: 'setaside', priority: 1, target: 6000, due: '2027-02' }]);
     const s = snap(1000000, [cat('car', { balance: 150000 })]);

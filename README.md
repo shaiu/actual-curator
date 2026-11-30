@@ -87,6 +87,15 @@ fund the month, apply it after approval, move money between categories, and repo
 number is computed in code, so an assistant only quotes and applies it. Requests take shekels;
 responses give agorot with a formatted string. See [`openapi.yaml`](openapi.yaml) for the routes.
 
+The plan can also look ahead. A plan line can change by calendar month (`byMonth`) or run only between two months
+(`from`, `until`); an income source can be expected only in some months; and the plan can name a `floor`, an amount to
+keep in reserve (there is no default floor). From that, `GET /v1/budget/forecast` shows the plan month by month for a
+year, `GET /v1/budget/year` shows what each line plans, has budgeted and has spent so far, and `GET /v1/budget/afford`
+answers whether a cost fits: first from the line's own envelope, then from other lines' slack, then from the year without
+going below the floor. `POST /v1/budget/earmarks` sets the money aside for a yes, after checking it again, so two people
+cannot be promised the same money; `POST /v1/budget/earmarks/:id/close` frees it. The curator returns every figure the
+answer needs (what is left, the room, the uncovered amount); the assistant does no arithmetic.
+
 ## Configuration
 
 Everything is environment variables (listed in [`.env.example`](.env.example)) plus one YAML

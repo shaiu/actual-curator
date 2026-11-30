@@ -23,6 +23,16 @@ async function expectFixture(name: string, route: string, r: Response, status: n
   await expect(text).toMatchFileSnapshot(`../../contract/budget/${name}.json`);
 }
 
+/** An earmark id is random; a fixture must not change between runs, so it is swapped for a fixed one before it is pinned. */
+const FIXED_ID = 'em-0123456789';
+async function expectEarmarkFixture(name: string, route: string, r: Response, status: number) {
+  expect(r.status).toBe(status);
+  const body = await r.json() as { earmark: { earmarkId: string } };
+  body.earmark.earmarkId = FIXED_ID;
+  const text = JSON.stringify({ route, status: r.status, body }, null, 2) + '\n';
+  await expect(text).toMatchFileSnapshot(`../../contract/budget/${name}.json`);
+}
+
 const proposalId = async () => ((await (await get('/propose')).json()) as { proposal: { proposalId: string } }).proposal.proposalId;
 
 beforeEach(() => { ctx = makeBudgetApp({ now: NOW }); });
@@ -165,4 +175,124 @@ test('error-over_available', async () => {
   savePlan();
   const r = await post('/apply', { month: '2026-11', proposalId: await proposalId(), amounts: { rent: 3000, groc: 2001 }, approvedBy: 'shai' });
   await expectFixture('error-over_available', 'POST /v1/budget/apply', r, 400);
+});
+
+// ---- plan v2, year, forecast, afford, earmarks ----
+
+/** Rent and groceries are the lines; groceries hold 800 of their 1000 in the default snapshot, and fun has 500 to spare. */
+const planV2 = (over: object = {}) => ({ ...plan, version: 2, ...over }) as PlanInput;
+/** Nothing is free to budget and the rent is still to fund, so a cost has to come from the year rung. */
+const tightYear = () => ctx.store.totals.set('2026-11', { carryOverIn: 560000, income: 0, lastMonthOverspent: 0, budgeted: 280000, spent: 0, toBudget: 0 });
+/** Three months of salary at the planned amount, so the forecast's low run is a real one and not an empty-history average. */
+const salaryHistory = () => { ctx.store.rows = ['2026-08', '2026-09', '2026-10'].map(m => row({ id: `p${m}`, date: `${m}-10`, amount: 1500000, category: 'sal' })); };
+const earmarkBody = (over: object = {}) => ({ amount: 900, label: 'Fridge', categoryId: 'groc', source: 'line', moves: [{ from: 'fun', to: 'groc', amount: 100 }], by: 'alex', ...over });
+
+test('plan: a v2 plan with byMonth, until, a source with months and a floor', async () => {
+  savePlan(planV2({
+    floor: 5000,
+    categories: plan.categories.map(c => (c.categoryId === 'groc' ? { ...c, byMonth: { '12': 1500 } } : c.categoryId === 'fun' ? { ...c, until: '2027-06' } : c)),
+    incomeSources: [...plan.incomeSources, { name: 'Bonus', payee: 'Employer', expectedAmount: 8000, expectedDay: 20, months: ['03', '09'], from: '2026-12' }],
+  }));
+  const r = await get('/plan');
+  const body = await r.clone().json() as { plan: { version: number; floor: number; categories: { byMonth?: unknown; until?: string }[]; incomeSources: { months?: string[] }[] } };
+  expect(body.plan.version).toBe(2);
+  expect(body.plan.floor).toBe(5000);
+  expect(body.plan.categories.some(c => c.byMonth !== undefined)).toBe(true);
+  expect(body.plan.categories.some(c => c.until !== undefined)).toBe(true);
+  expect(body.plan.incomeSources.some(s => s.months !== undefined)).toBe(true);
+  await expectFixture('plan', 'GET /v1/budget/plan', r, 200);
+});
+
+test('year: the month totals agree with the line rows, so everything outside the lines is not negative', async () => {
+  savePlan();
+  // Each month's snapshot spends 200 on the lines; October's also spends 500 on the excluded category, which only shows as `outside`.
+  for (let m = 1; m <= 11; m++) {
+    const month = `2026-${String(m).padStart(2, '0')}`;
+    ctx.store.totals.set(month, { carryOverIn: 0, income: 0, lastMonthOverspent: 0, budgeted: 0, spent: month === '2026-10' ? 70000 : 20000, toBudget: 0 });
+  }
+  await expectFixture('year', 'GET /v1/budget/year', await get('/year'), 200);
+});
+
+test('forecast: three months of history, so the low run is there', async () => {
+  savePlan();
+  ctx.store.rows = ['2026-08', '2026-09', '2026-10'].map(m => row({ id: `p${m}`, date: `${m}-10`, amount: 1000000, category: 'sal' }));
+  const r = await get('/forecast');
+  const body = await r.clone().json() as { low: unknown; lowUnavailable: unknown };
+  expect(body.low).not.toBeNull();
+  expect(body.lowUnavailable).toBeNull();
+  await expectFixture('forecast', 'GET /v1/budget/forecast', r, 200);
+});
+
+test('afford-envelope: the line holds the cost', async () => {
+  savePlan();
+  const r = await get('/afford?amount=500&categoryId=groc');
+  expect(await r.clone().json()).toMatchObject({ verdict: 'yes', rung: 'envelope', moves: [] });
+  await expectFixture('afford-envelope', 'GET /v1/budget/afford', r, 200);
+});
+
+test('afford-move: other lines cover the rest', async () => {
+  savePlan();
+  const r = await get('/afford?amount=900&categoryId=groc');
+  const body = await r.clone().json() as { rung: string; moves: unknown[] };
+  expect(body.rung).toBe('move');
+  expect(body.moves.length).toBeGreaterThan(0);
+  await expectFixture('afford-move', 'GET /v1/budget/afford', r, 200);
+});
+
+test('afford-year: the year covers what the line does not, so the line has no leftAfter', async () => {
+  savePlan(planV2({ floor: 5000 }));
+  tightYear();
+  salaryHistory();
+  const r = await get('/afford?amount=9000&categoryId=groc');
+  const body = await r.clone().json() as { verdict: string; rung: string; line: { leftAfter: unknown }; year: { fromLine: unknown } };
+  expect(body).toMatchObject({ verdict: 'yes', rung: 'year', line: { leftAfter: null } });
+  expect(body.year.fromLine).not.toBeNull();
+  await expectFixture('afford-year', 'GET /v1/budget/afford', r, 200);
+});
+
+test('afford-no_floor: the year rung without a floor is unknown', async () => {
+  savePlan();
+  tightYear();
+  const r = await get('/afford?amount=1000');
+  expect(await r.clone().json()).toMatchObject({ verdict: 'unknown', rung: 'year', status: 'no_floor' });
+  await expectFixture('afford-no_floor', 'GET /v1/budget/afford', r, 200);
+});
+
+test('afford-not_covered: nothing covers the cost', async () => {
+  savePlan(planV2({ floor: 5000 }));
+  tightYear();
+  salaryHistory();
+  const r = await get('/afford?amount=90000');
+  const body = await r.clone().json() as { uncovered: unknown };
+  expect(body).toMatchObject({ verdict: 'no', rung: 'none', status: 'not_covered' });
+  expect(body.uncovered).not.toBeNull();
+  await expectFixture('afford-not_covered', 'GET /v1/budget/afford', r, 200);
+});
+
+test('earmark: a move earmark', async () => {
+  savePlan();
+  const r = await post('/earmarks', earmarkBody());
+  const body = await r.clone().json() as { moves: unknown[] };
+  expect(body.moves).toHaveLength(1);
+  await expectEarmarkFixture('earmark', 'POST /v1/budget/earmarks', r, 200);
+});
+
+test('earmark-close: a closed earmark', async () => {
+  savePlan();
+  const made = await (await post('/earmarks', earmarkBody({ amount: 300, moves: [] }))).json() as { earmark: { earmarkId: string } };
+  const r = await post(`/earmarks/${made.earmark.earmarkId}/close`, { by: 'sam', reason: 'bought' });
+  expect(await r.clone().json()).toMatchObject({ earmark: { closed: { by: 'sam', reason: 'bought' } } });
+  await expectEarmarkFixture('earmark-close', 'POST /v1/budget/earmarks/{id}/close', r, 200);
+});
+
+test('error-no_longer_fits: the second of two confirms that do not both fit', async () => {
+  savePlan();
+  expect((await post('/earmarks', earmarkBody({ amount: 600, moves: [] }))).status).toBe(200);
+  const r = await post('/earmarks', earmarkBody({ amount: 600, label: 'Desk', moves: [] }));
+  await expectFixture('error-no_longer_fits', 'POST /v1/budget/earmarks', r, 409);
+});
+
+test('error-bad_category: a category that is not a line of the budget', async () => {
+  savePlan();
+  await expectFixture('error-bad_category', 'GET /v1/budget/afford', await get('/afford?amount=10&categoryId=nope'), 400);
 });
