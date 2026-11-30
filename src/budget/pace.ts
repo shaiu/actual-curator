@@ -64,14 +64,15 @@ const TEN_SHEKEL = 1000;
 
 /**
  * The money each line could give up: unprotected variable lines that are `ok`, by how far their balance is above what
- * the plan expects by today. `exclude` leaves one line out (the one that wants the money).
+ * the plan expects by today. `exclude` leaves one line out (the one that wants the money). `held` is money promised to
+ * an open earmark, by category: it is not slack, whatever the pace says.
  */
-export function slackOf(plan: Plan, lines: PaceLine[], exclude?: string): Map<string, number> {
+export function slackOf(plan: Plan, lines: PaceLine[], exclude?: string, held?: Map<string, number>): Map<string, number> {
   const protectedIds = new Set(plan.categories.filter((c) => c.protected).map((c) => c.categoryId));
   const slack = new Map<string, number>();
   for (const l of lines) {
     if (l.categoryId === exclude || l.kind !== 'variable' || l.status !== 'ok' || protectedIds.has(l.categoryId)) continue;
-    const s = l.balance - (l.budgeted - l.expectedByToday);
+    const s = l.balance - (held?.get(l.categoryId) ?? 0) - (l.budgeted - l.expectedByToday);
     if (s > 0) slack.set(l.categoryId, s);
   }
   return slack;
@@ -99,10 +100,11 @@ export function takeFromSlack(slack: Map<string, number>, need: number, to: { id
  * `today` is unused: slack comes from each line's expectedByToday, which pace() computed for the snapshot's own month.
  * `free` is money with no job yet (the proposal's `available`): it covers shortfalls first, and a move is suggested only
  * for what it cannot cover. Taking from another line while money sits unassigned was the 2026-11-21 confusion.
+ * `held` is the money open line earmarks hold, by category (`heldByLine`): a move never takes it.
  */
-export function suggestMoves(plan: Plan, lines: PaceLine[], _today: string, free = 0): Move[] {
+export function suggestMoves(plan: Plan, lines: PaceLine[], _today: string, free = 0, held?: Map<string, number>): Move[] {
   let unassigned = Math.max(0, free);
-  const slack = slackOf(plan, lines);
+  const slack = slackOf(plan, lines, undefined, held);
   const label = new Map(lines.map((l) => [l.categoryId, l.label]));
   const moves: Move[] = [];
   for (const off of lines.filter((l) => l.status === 'off')) {

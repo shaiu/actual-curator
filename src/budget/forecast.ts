@@ -12,6 +12,9 @@ import type { CategoryMonth, IncomeSource, MonthSnapshot, MonthTotals, Plan, Pla
 /** The months after the current one that the forecast covers. */
 export const FORECAST_MONTHS = 12;
 
+/** The three complete months before `month` that income averages are taken over. */
+export const averagedMonthList = (month: string): string[] => [-3, -2, -1].map(n => addMonths(month, n));
+
 /**
  * The planned amount of one line for each of the `n` months after `month`. It assumes `month` ends funded at plan with
  * nothing more spent. A set-aside gives its share each month up to `due`, each share on top of what the earlier ones
@@ -86,7 +89,7 @@ export function forecast(i: ForecastInput, extra?: { month: string; amount: numb
     .filter(l => l.source.fixedTransfer && incomeIds.has(categoryOf.get(l.row.id) ?? ''))
     .reduce((sum, l) => sum + l.row.amount, 0);
 
-  /** `cap` limits what a source brings in a month; the low run caps each source that is not a fixed transfer at its average. */
+  /** `cap` limits what a source brings in a month; the low run caps an always-active source at its average. */
   const run = (cap: (s: IncomeSource, amount: number) => number): Run => {
     let end = start.available;
     let endWithoutTransfer = start.available - landedTransfer;
@@ -115,9 +118,13 @@ export function forecast(i: ForecastInput, extra?: { month: string; amount: numb
       firstShortMonth: months.find(x => x.short)?.month ?? null };
   };
 
+  // A source limited to some months, or one that was not active in all three averaged months, has an average that says
+  // nothing about what it brings when it is due (a March-only bonus averages 0 or a third), so it keeps its expected amount.
+  const averaged = averagedMonthList(month);
+  const capped = (s: IncomeSource) => !s.fixedTransfer && s.months === undefined && averaged.every(m => sourceActive(s, m));
   const base = run((_, amount) => amount);
   const low = averages === null ? null
-    : run((s, amount) => (s.fixedTransfer ? amount : Math.min(amount, averages.get(s.name) ?? amount)));
+    : run((s, amount) => (capped(s) ? Math.min(amount, averages.get(s.name) ?? amount) : amount));
 
   const notes: RunwayNote[] = [
     { effect: 'always', text: 'Income after today is expected, not landed: it counts in the month the plan expects it.' },

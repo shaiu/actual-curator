@@ -130,6 +130,19 @@ test('the low run takes the lower of the plan and the average, and leaves fixed 
   expect(salaryIn(forecast(base({ averages: new Map([['Salary', 2000000]]) })).low, 1)).toBe(1500000);
 });
 
+test('the low run keeps the expected amount of a source limited to some months or one that started inside the averaged window', () => {
+  const bonus = { name: 'Bonus', payee: 'Employer', expectedAmount: 6000, expectedDay: 10, months: ['03'] };
+  const newer = { name: 'Newer', payee: 'Client', expectedAmount: 3000, expectedDay: 10, from: '2026-10' };
+  const f = forecast(base({ averages: new Map([['Salary', 1000000], ['Bonus', 0], ['Newer', 100000]]) }, { incomeSources: [salary, bonus, newer] }));
+  const at = (run: typeof f.base | null, month: string, source: string) =>
+    run!.months.find(m => m.month === month)!.income.sources.find(s => s.source === source)?.amount;
+  expect(at(f.low, '2027-03', 'Bonus')).toBe(600000);
+  expect(at(f.low, '2026-12', 'Newer')).toBe(300000);
+  // An always-active source is still capped at its average.
+  expect(at(f.low, '2026-12', 'Salary')).toBe(1000000);
+  expect(at(f.base, '2026-12', 'Salary')).toBe(1500000);
+});
+
 test('with no averages there is no low run', () => {
   const f = forecast(base());
   expect(f.low).toBeNull();

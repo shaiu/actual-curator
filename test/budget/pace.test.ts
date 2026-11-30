@@ -221,6 +221,28 @@ describe('suggestMoves with free money (2026-11-21: moves were offered beside â‚
   });
 });
 
+describe('suggestMoves with money held by earmarks', () => {
+  const p = planSchema.parse({ version: 1, incomeSources: [], categories: [
+    { categoryId: 'gas', kind: 'variable', priority: 2, amount: 1000 },
+    { categoryId: 'kv', kind: 'variable', priority: 2, amount: 55 },
+  ] });
+  const lines: PaceLine[] = [
+    { categoryId: 'gas', label: 'Gas', kind: 'variable', budgeted: 100000, spent: 10000, balance: 90000, expectedByToday: 70000, projected: 40000, status: 'ok' },
+    { categoryId: 'kv', label: 'Kvish6', kind: 'variable', budgeted: 5500, spent: 12700, balance: -7200, expectedByToday: 3850, projected: 12700, status: 'off' },
+  ];
+  it('slack above the earmarked amount is all a line can give', () => {
+    expect([...slackOf(p, lines, undefined, new Map([['gas', 55000]]))]).toEqual([['gas', 5000]]);
+    expect([...slackOf(p, lines, undefined, new Map([['gas', 60000]]))]).toEqual([]);
+  });
+  it('a move is never taken from earmarked money', () => {
+    expect(suggestMoves(p, lines, '2026-11-21', 0, new Map([['gas', 60000]]))).toEqual([]);
+    expect(suggestMoves(p, lines, '2026-11-21', 0, new Map([['gas', 55000]])).map((m) => m.amount)).toEqual([5000]);
+  });
+  it('nothing held gives the same moves as before', () => {
+    expect(suggestMoves(p, lines, '2026-11-21', 0, new Map())).toEqual(suggestMoves(p, lines, '2026-11-21'));
+  });
+});
+
 describe('offPlan', () => {
   const p = planSchema.parse({ version: 1, incomeSources: [], categories: [
     { categoryId: 'groc', kind: 'variable', priority: 2, amount: 1000 },

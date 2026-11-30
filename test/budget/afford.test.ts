@@ -24,7 +24,7 @@ const snapOf = (over: Record<string, CategoryMonth> = {}): MonthSnapshot => ({ m
   over.groc ?? cat('groc', 'Needs / Groceries', 100000, -20000),
   over.fun ?? cat('fun', 'Wants / Fun', 50000, 0),
   over.prot ?? cat('prot', 'Needs / Insurance', 30000, 0),
-  cat('biz', 'Biz / Inbal', 0, 0),
+  cat('biz', 'Biz / Side', 0, 0),
   cat('sal', 'Income / Salary', 0, 0, { isIncome: true }),
 ] });
 /** No slack on any line: every variable line is spent down to nothing. */

@@ -2,13 +2,13 @@ import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { BudgetWriteUnconfirmedError } from '../actual/store.ts';
 import type { CuratorRow } from '../actual/types.ts';
-import { afford, earmarkViews, lineLabels, newEarmarkId, openEarmarks, yearEarmarked } from '../budget/afford.ts';
+import { afford, earmarkViews, heldByLine, lineLabels, newEarmarkId, openEarmarks, yearEarmarked } from '../budget/afford.ts';
 import { addMonths, currentMonth, daysInMonth, jerusalemToday, monthsBetween, previousMonth } from '../budget/dates.ts';
 import { buildEvents, type BudgetEvent, type IncomeRow, incomeStatus } from '../budget/events.ts';
 import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
 import { type Move, offPlan, type OffPlanLine, pace, type PaceLine, suggestMoves } from '../budget/pace.ts';
 import { availableFor, checkAccounts, checkPlan, fundingShortfall, PlanError, propose, proposalId } from '../budget/propose.ts';
-import { forecast, lineSchedule } from '../budget/forecast.ts';
+import { averagedMonthList, forecast, lineSchedule } from '../budget/forecast.ts';
 import { countedSources, runway, sourceAverages } from '../budget/runway.ts';
 import { yearView } from '../budget/year.ts';
 import { type Earmark, hasAgorotPrecision, type MonthSnapshot, type Plan, planInputSchema } from '../budget/types.ts';
@@ -270,6 +270,13 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     if (amount > from.balance) {
       throw new ApiError(400, 'insufficient_balance', `${from.label} holds ${money(from.balance).formatted}, cannot move ${money(amount).formatted}`);
     }
+    // The source is a plan line here, so naming the earmarks on it shows nothing about an excluded category.
+    const earmarked = openNow().filter(e => e.source === 'line' && e.categoryId === from.id);
+    const held = earmarked.reduce((s, e) => s + e.amount, 0);
+    if (amount > from.balance - held) {
+      throw new ApiError(409, 'earmarked', `${from.label} holds ${money(from.balance).formatted}, of which ${money(held).formatted} is earmarked`
+        + ` (${earmarked.map(e => e.label).join(', ')}); at most ${money(from.balance - held).formatted} can move`);
+    }
     const amounts = { [from.id]: from.budgeted - amount, [to.id]: to.budgeted + amount };
     const entry = { op: 'move', month: b.month, approvedBy: b.approvedBy, from: from.id, to: to.id, amount, amounts };
     await guardedWrite(b.month, amounts, entry);
@@ -341,7 +348,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
 
   /** The three complete months before `month`, oldest first, with their rows; null when the data does not reach back that far. */
   const averagedMonths = async (month: string): Promise<{ month: string; rows: CuratorRow[] }[] | null> => {
-    const averaged = [-3, -2, -1].map(n => addMonths(month, n));
+    const averaged = averagedMonthList(month);
     // The month of the first transaction may be partial, so it is never averaged.
     const first = await store.firstTransactionMonth();
     if (first === null || first >= averaged[0]!) return null;
@@ -555,12 +562,14 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     const found = saved.find(e => e.earmarkId === c.req.param('id'));
     if (!found) throw new ApiError(404, 'no_earmark', 'no earmark with that id');
     if (found.closed) throw new ApiError(409, 'already_closed', 'this earmark is already closed');
+    // The line's label comes from the plan and a snapshot; closing never waits on the plan being current. It is built before
+    // the save, and a failure leaves the line null, so a store error cannot turn a committed close into a 500.
+    const plan = budget.plan();
+    const labels = plan ? await store.budgetMonth(currentMonth(now())).then(snap => lineLabels(plan, snap)).catch(() => new Map<string, string>())
+      : new Map<string, string>();
     const closed = { at: now().toISOString(), by: b.by, reason: b.reason };
     budget.saveEarmarks(saved.map(e => (e === found ? { ...e, closed } : e)));
     await push();
-    // The line's label comes from the plan and a snapshot; closing never waits on the plan being current.
-    const plan = budget.plan();
-    const labels = plan ? lineLabels(plan, await store.budgetMonth(currentMonth(now()))) : new Map<string, string>();
     return c.json({ earmark: { ...moneyEarmark(earmarkViews([found], labels)[0]!), closed } });
   }));
 
@@ -570,7 +579,9 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     const { plan, snap } = await load(month);
     const today = jerusalemToday(now());
     const lines = pace(plan, snap, today);
-    const moves = month < currentMonth(now()) ? [] : suggestMoves(plan, lines, today, availableFor(snap, await laterToBudgets(month)));
+    // Pace statuses stay as they are (an earmark must never raise a false alert); only the slack a move may take loses what earmarks hold.
+    const moves = month < currentMonth(now()) ? []
+      : suggestMoves(plan, lines, today, availableFor(snap, await laterToBudgets(month)), heldByLine(openNow()));
     // Income events look 35 days back from today, plus the queried month, plus always the previous
     // month (for the transfer check). Row ids are the event ids, so overlapping windows never duplicate an event.
     // A past month also reads the first days of the next one: a late transfer landing there still settles it.

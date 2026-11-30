@@ -37,7 +37,7 @@ components:
         categories: { type: array, items: { $ref: "#/components/schemas/PlanCategory" } }
         incomeSources: { type: array, items: { $ref: "#/components/schemas/PlanIncomeSource" } }
         thresholds: { type: object, description: "Pace thresholds (watchPct, watchMin, offPct, projectFromDay); defaults apply" }
-        floor: { type: number, minimum: 0, description: "Shekels the household wants to keep in reserve, at most 2 decimals. Absent means no floor: there is no default, and the year rung of /afford answers unknown" }
+        floor: { type: number, minimum: 0, description: "The lowest amount of unassigned money (after every line is funded at plan) the next 12 months should keep; money in lines and savings outside Actual are not part of it. At most 2 decimals. Absent means no floor: there is no default, and the year rung of /afford answers unknown" }
     PlanCategory:
       type: object
       required: [categoryId, kind, priority]
@@ -478,8 +478,9 @@ paths:
         Move SHEKELS (request body) between categories; the response uses Money objects. Syncs first. `from` must be a plan
         category that is neither excluded nor protected; `to` may be any visible expense category. Errors 400 bad_request /
         past_month / bad_category (unknown, hidden or income category, or `to` excluded) / protected_source (`from` is
-        protected, excluded or not in the plan) / insufficient_balance, 409 no_plan / stale_plan, 503 sync_failed. A write
-        Actual could not confirm returns 500 and is journaled with outcome "unconfirmed"
+        protected, excluded or not in the plan) / insufficient_balance, 409 no_plan / stale_plan / earmarked (the amount is
+        more than the source holds minus what open line earmarks hold on it; the message names those earmarks and the most
+        that can move), 503 sync_failed. A write Actual could not confirm returns 500 and is journaled with outcome "unconfirmed"
       requestBody:
         content:
           application/json:
@@ -738,8 +739,8 @@ paths:
   /v1/budget/status:
     get:
       summary: |
-        Pace per category, suggested moves (empty for a past month) and unacked events. Syncs first (a sync failure is a
-        500). Amounts are Money objects {amount (agorot), formatted}. Errors 400 bad_request, 409 no_plan / stale_plan
+        Pace per category, suggested moves (empty for a past month; never money an open line earmark holds) and unacked
+        events. Syncs first (a sync failure is a 500). Amounts are Money objects {amount (agorot), formatted}. Errors 400 bad_request, 409 no_plan / stale_plan
       parameters: [{ name: month, in: query, schema: { type: string, example: "2026-11" } }]
       responses:
         "200":

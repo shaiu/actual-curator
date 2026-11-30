@@ -20,6 +20,13 @@
 - `GET /v1/budget/runway`: the always-note now says that each line counts at this month's amount and each source at its
   expected amount every month; `budget_forecast` follows the plan month by month.
 - Contract fixtures for the new routes in `contract/budget/`.
+- `POST /v1/budget/move` refuses money an open line earmark holds: `409 earmarked`, with the earmarks and the most that can
+  move in the message. `GET /v1/budget/status` never suggests a move of earmarked money; its pace lines are unchanged.
+  With no open earmark every response is the same as before.
+- `GET /v1/budget/forecast` and `/afford`: in the low run a source limited to some months, or one that was not active in all
+  three averaged months, keeps its expected amount instead of being cut to its three-month average.
+- `POST /v1/budget/earmarks/:id/close` no longer fails after the close is saved when the month snapshot cannot be read; the
+  line is then null.
 
 ## 0.6.2 — the runway also estimates at the plan's expected income
 

@@ -177,7 +177,7 @@ describe('events', () => {
   });
 
   it('a fixed transfer not active in the month raises no transfer_missing', () => {
-    const src = { name: 'Alimony', payee: 'Inbal', expectedAmount: 1, expectedDay: 5, fixedTransfer: true };
+    const src = { name: 'Alimony', payee: 'Partner', expectedAmount: 1, expectedDay: 5, fixedTransfer: true };
     const at = (extra: object, month = '2026-11', today = '2026-11-20') =>
       buildEvents({ ...base, plan: planSchema.parse({ version: 1, categories: [], incomeSources: [{ ...src, ...extra }] }), month, today })
         .filter((e) => e.kind === 'transfer_missing').length;
@@ -189,7 +189,7 @@ describe('events', () => {
   });
 
   it('the look-back for a transfer spilling past month end also skips a source inactive in that month', () => {
-    const src = { name: 'Late', payee: 'Inbal', expectedAmount: 1, expectedDay: 29, fixedTransfer: true };
+    const src = { name: 'Late', payee: 'Partner', expectedAmount: 1, expectedDay: 29, fixedTransfer: true };
     const at = (extra: object) => buildEvents({ ...base, month: '2026-12', today: '2026-12-10',
       plan: planSchema.parse({ version: 1, categories: [], incomeSources: [{ ...src, ...extra }] }) })
       .filter((e) => e.id === 'transfer:2026-11').length;

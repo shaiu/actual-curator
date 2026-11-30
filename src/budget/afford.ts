@@ -33,10 +33,16 @@ export const earmarkViews = (open: Earmark[], labels: Map<string, string>): Open
 /** Money earmarked against the year, which comes out of the forecast's first month. */
 export const yearEarmarked = (open: Earmark[]): number => open.filter(e => e.source === 'year').reduce((s, e) => s + e.amount, 0);
 
-/** Each open line earmark lowers its category's balance. Year earmarks do not touch a line. */
-export function withEarmarks(snap: MonthSnapshot, open: Earmark[]): MonthSnapshot {
+/** The money open line earmarks hold, by category. Year earmarks hold no line's money. */
+export function heldByLine(open: Earmark[]): Map<string, number> {
   const held = new Map<string, number>();
   for (const e of open) if (e.source === 'line' && e.categoryId !== null) held.set(e.categoryId, (held.get(e.categoryId) ?? 0) + e.amount);
+  return held;
+}
+
+/** Each open line earmark lowers its category's balance. Year earmarks do not touch a line. */
+export function withEarmarks(snap: MonthSnapshot, open: Earmark[]): MonthSnapshot {
+  const held = heldByLine(open);
   return { ...snap, categories: snap.categories.map(c => (held.has(c.id) ? { ...c, balance: c.balance - held.get(c.id)! } : c)) };
 }
 
