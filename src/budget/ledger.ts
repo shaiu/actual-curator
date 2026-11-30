@@ -5,6 +5,8 @@ import type { JournalEntry } from './plan-store.ts';
 import type { MonthSnapshot, MonthTotals, Plan } from './types.ts';
 
 export const OUTSIDE = "outside the plan's lines";
+/** An apply moves nothing between its categories, so the ones outside the lines are not where its money came from or went. */
+export const ALSO_OUTSIDE = "also changed categories outside the plan's lines";
 
 /** The plan's lines: every category whose kind is not excluded. */
 export const lineIds = (plan: Plan): Set<string> =>
@@ -65,7 +67,7 @@ export function lineChanges(entries: JournalEntry[], lines: Map<string, string>,
     out.push({
       at: e.at, op: e.op, by: e.approvedBy, unconfirmed: e.outcome === 'unconfirmed',
       lines: mine.filter(([id]) => only === undefined || id === only).map(([id, change]) => ({ label: lines.get(id)!, change })),
-      counterpart: mine.length < sides.length ? OUTSIDE : null,
+      counterpart: mine.length === sides.length ? null : e.op === 'move' ? OUTSIDE : ALSO_OUTSIDE,
     });
   }
   return out;

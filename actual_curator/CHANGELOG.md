@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.3
+
+- The estimate now says when money is left in any spending category, not only in the planned ones.
+- Categories you excluded are left out of the "other income" figure.
+- The budget history no longer words a budget update as if money moved from outside the plan.
+
 ## 0.6.2
 
 - The estimate of how long the plan lasts is now also given at the income your plan expects, next to the one based on

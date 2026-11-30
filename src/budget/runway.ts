@@ -13,7 +13,7 @@ export const countedSources = (plan: Plan): IncomeSource[] => plan.incomeSources
 
 export type RegularIncome = {
   regular: { source: string; amount: number }[]; regularTotal: number;
-  /** Income-category money that is not counted. Never averaged. */
+  /** Income-category money that is not counted, excluded categories left out. Never averaged. */
   other: number;
 };
 
@@ -34,11 +34,13 @@ export function sourceTotals(plan: Plan, rows: CuratorRow[], offbudget: Set<stri
 export function regularIncome(plan: Plan, rows: CuratorRow[], incomeCategoryIds: Set<string>, offbudget: Set<string>): RegularIncome {
   const regular = sourceTotals(plan, rows, offbudget).filter(t => !t.fixedTransfer).map(t => ({ source: t.source, amount: t.amount }));
   let other = 0;
+  // `other` can be one deposit, so an excluded category's money in it could show that category's own amount.
+  const excluded = new Set(plan.categories.filter(c => c.kind === 'excluded').map(c => c.categoryId));
   for (const r of rows) {
     if (offbudget.has(r.account)) continue;
     // A fixed transfer is not counted, so it falls through to `other` like a row that fits no source.
     const source = sourceOf(plan, r);
-    if ((!source || source.fixedTransfer) && r.category !== null && incomeCategoryIds.has(r.category)) other += r.amount;
+    if ((!source || source.fixedTransfer) && r.category !== null && incomeCategoryIds.has(r.category) && !excluded.has(r.category)) other += r.amount;
   }
   return { regular, regularTotal: regular.reduce((s, x) => s + x.amount, 0), other };
 }
@@ -144,7 +146,7 @@ export function runway({ plan, snap, totals, past, currentRows, offbudget }: Run
   for (const s of incomeStatus(plan, month, currentRows.filter(r => !offbudget.has(r.account))).expected) {
     if (!s.fixedTransfer) notes.push({ effect: 'longer', text: `Expected income "${s.name}" has not landed this month and is not counted.` });
   }
-  if (lines.some(l => l.cat.balance > 0)) notes.push({ effect: 'longer', text: 'Money already in category balances is not counted.' });
+  if (snap.categories.some(c => !c.isIncome && c.balance > 0)) notes.push({ effect: 'longer', text: 'Money already in category balances is not counted.' });
   notes.push({ effect: 'always', text: "Each line counts at this month's planned amount and each income source at its expected amount every month, whatever months the plan gives them; budget_forecast follows the plan month by month. Savings outside Actual are not counted." });
 
   return {

@@ -147,6 +147,15 @@ test('regular income: only deposits matching a counted source; other is the unco
   });
 });
 
+test('regular income: unmatched money in an excluded income category is not in other; a matched deposit still counts', () => {
+  const p = planSchema.parse({ ...plan, categories: [...plan.categories, { categoryId: 'bizinc', kind: 'excluded', priority: 9 }] });
+  expect(regularIncome(p, [
+    row({ id: 'gift', importedPayee: 'Gift', payee: 'Gift', amount: 44, category: 'sal' }),
+    row({ id: 'client', importedPayee: 'Client', payee: 'Client', amount: 77, category: 'bizinc' }),
+    salary('2026-10', 100, { category: 'bizinc' }),
+  ], new Set(['sal', 'bizinc']), new Set())).toEqual({ regular: [{ source: 'Salary', amount: 100 }], regularTotal: 100, other: 44 });
+});
+
 test('a row takes the first source it matches: a fixed transfer listed first is not counted by a later one', () => {
   const p = planSchema.parse({ ...plan, incomeSources: [
     { name: 'Draw', payee: 'Bank draw', expectedAmount: 1, expectedDay: 1, fixedTransfer: true },
@@ -205,6 +214,15 @@ test('notes: uncategorized outflows of this and the three averaged months, incom
     { effect: 'longer', text: 'Money already in category balances is not counted.' },
     ALWAYS,
   ]);
+});
+
+test('notes: money left in a category outside the plan is reported; an income category balance is not', async () => {
+  ctx.store.rows.push(salary('2026-11'));
+  const NOTE = { effect: 'longer', text: 'Money already in category balances is not counted.' };
+  snap(s => { for (const c of s.categories) c.balance = 0; lineOf(s, 'misc').balance = 5000; });
+  expect((await run()).notes).toEqual([ALWAYS_LESS, NOTE, ALWAYS]);
+  snap(s => { for (const c of s.categories) c.balance = 0; lineOf(s, 'sal').balance = 5000; });
+  expect((await run()).notes).toEqual([ALWAYS_LESS, ALWAYS]);
 });
 
 test('no excluded or unplanned name or id appears', async () => {
