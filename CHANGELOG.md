@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — plan by month, forecast, year view, afford and earmarks
 
 - Plan version 2. A fixed or variable line can carry `byMonth` (shekels in one calendar month), `from` and `until`; an
   income source can carry `from`, `until` and `months`; the plan can carry a `floor`. A version 1 plan loads as version 2
