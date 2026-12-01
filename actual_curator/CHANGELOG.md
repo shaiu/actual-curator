@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- A past month's overspending can now be covered from that month's own unassigned money, so old months stop showing red.
+  Later months do not change. The budget page shows the cover for a past month.
+
 ## 0.7.0
 
 - The plan can give a line a different amount in named months, a first and a last month, and a floor. Saved plans
