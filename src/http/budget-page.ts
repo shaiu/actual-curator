@@ -74,6 +74,7 @@ const T = {
     noPlan: 'עוד אין תוכנית תקציב. היא נבנית בשיחה עם היועץ בקבוצת כספים.', error: 'לא הצלחתי לקרוא את התקציב:',
     legend: 'הקו האנכי: כמה היה צפוי לצאת עד היום. אדום: חריגה מהתקציב, או מוציאים הרבה מעל הקצב. כתום: קצת מעל הקצב, או שהתקציב נגמר.',
     unplanned: 'לא בתוכנית', unplannedHint: (m: string) => `שולם ב${m} בלי תקציב. עד שזה מכוסה, הכסף הפנוי של ${m} נראה גדול ממה שהוא. כדי לכסות, בקשו מהיועץ להוסיף את הקטגוריות לתוכנית.`,
+    unplannedPastHint: (m: string) => `שולם ב${m} בלי תקציב. כדי לכסות, בקשו מהיועץ לכסות את החריגות של ${m}.`,
     excludedTitle: (n: number) => `מחוץ לתוכנית בהחלטה (${n})`, spentBal: (s: string, b: string) => `הוצא ${s} · יתרה ${b}`,
     freeHint: 'כסף שנכנס ולא שויך לשום קו. הוא עובר לחודש הבא ומשמש כרית.',
     leftHint: 'מה שעוד נשאר בקווי ההוצאות השוטפות, כולל יתרות מחודשים קודמים.',
@@ -96,6 +97,7 @@ const T = {
     noPlan: 'No budget plan yet. It is built in a conversation with the advisor in the finance group.', error: 'Could not read the budget:',
     legend: 'The vertical line: what was expected to be spent by today. Red: over budget, or far ahead of pace. Amber: a little ahead of pace, or used up.',
     unplanned: 'Not in the plan', unplannedHint: (m: string) => `Paid in ${m} without a budget. Until it is covered, ${m}'s free money looks bigger than it is. To cover it, ask the advisor to add these categories to the plan.`,
+    unplannedPastHint: (m: string) => `Paid in ${m} without a budget. To cover it, ask the advisor to cover ${m}'s overspending.`,
     excludedTitle: (n: number) => `Left out by decision (${n})`, spentBal: (s: string, b: string) => `spent ${s} · balance ${b}`,
     freeHint: 'Money that came in and is not assigned to any line. It carries into next month as a cushion.',
     leftHint: 'What is still in the day-to-day lines, including balances carried from earlier months.',
@@ -198,11 +200,12 @@ ${current ? `<p class="legend">${esc(t.legend)}</p>` : ''}</section>`);
     }
     const offRow = (l: OffPlan) => `<tr><td>${ln(l)}</td><td class="n mute">${esc(t.spentBal(ils(l.spent.amount), ils(l.balance.amount)))}</td></tr>`;
     const unplanned = v.status.unplanned ?? [], excluded = v.status.excluded ?? [];
+    // The hint only while something is still overspent: once covered, it would say the opposite of the numbers.
     if (unplanned.length) {
       body.push(`<section class="unplanned"><h2>${esc(t.unplanned)}</h2><table>${unplanned.map(l =>
         `<tr><td>${ln(l)}</td><td class="n">${ils(l.spent.amount)}</td><td class="n ${l.balance.amount < 0 ? 'off' : 'mute'}">${l.balance.amount < 0
           ? esc(t.over(ils(-l.balance.amount))) : esc(t.left(ils(l.balance.amount)))}</td></tr>`).join('')}</table>
-<p class="hint">${esc(t.unplannedHint(shortMonth(v.month, lang)))}</p>
+${unplanned.some(l => l.balance.amount < 0) ? `<p class="hint">${esc((v.month < v.today.slice(0, 7) ? t.unplannedPastHint : t.unplannedHint)(shortMonth(v.month, lang)))}</p>` : ''}
 ${excluded.length ? `<details><summary>${esc(t.excludedTitle(excluded.length))}</summary><table>${excluded.map(offRow).join('')}</table></details>` : ''}</section>`);
     } else if (excluded.length) {
       body.push(`<section><details><summary>${esc(t.excludedTitle(excluded.length))}</summary><table>${excluded.map(offRow).join('')}</table></details></section>`);

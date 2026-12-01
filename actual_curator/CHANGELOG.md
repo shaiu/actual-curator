@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- The budget page no longer says a category outside the plan still needs covering after it was covered.
+
 ## 0.8.0
 
 - A past month's overspending can now be covered from that month's own unassigned money, so old months stop showing red.

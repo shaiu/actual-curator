@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 — the not-in-the-plan hint follows the numbers
+
+- The budget page's "Not in the plan" hint shows only while one of those categories is still overspent. Before, it
+  kept saying "until it is covered" after a cover had brought every balance to zero. For a past month it now asks the
+  advisor to cover that month's overspending, which 0.8.0 made possible, instead of adding the categories to the plan.
+
 ## 0.8.0 — cover a past month's overspending
 
 - A past month can now be covered. `GET /v1/budget/propose?month=<past>` answers with `mode: "cover"`: one line per
