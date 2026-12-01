@@ -42,11 +42,17 @@ export function checkAccounts(plan: Plan, accounts: { id: string; name: string; 
 }
 
 export type ProposalLine = {
-  categoryId: string; label: string; kind: Kind; priority: number;
+  /** `unplanned`: a cover-mode line for an overspent category the plan does not track. */
+  categoryId: string; label: string; kind: Kind | 'unplanned'; priority: number;
   /** `covers`: the part of `propose` that funds this month's overspending, which later months already lost. */
   planned: number; budgeted: number; propose: number; unfunded: number; covers: number; // minor
 };
 export type Proposal = {
+  /**
+   * `fund`: the current or a future month, funded from the plan. `cover`: a past month, where the only write is
+   * covering overspending out of that month's own To budget (see proposeCover).
+   */
+  mode: 'fund' | 'cover';
   month: string; proposalId: string; available: number; proposed: number; remaining: number;
   /** The part of `proposed` that covers overspending; it is not taken from `available`. */
   coversOverspend: number; lines: ProposalLine[];
@@ -133,8 +139,43 @@ export function propose(plan: Plan, snap: MonthSnapshot, later: number[] = []): 
     };
   });
   return {
-    month: snap.month, proposalId: proposalId(snap, later), available,
+    mode: 'fund', month: snap.month, proposalId: proposalId(snap, later), available,
     proposed: lines.reduce((s, l) => s + l.propose, 0), remaining: Math.min(now, free),
     coversOverspend: lines.reduce((s, l) => s + l.covers, 0), lines,
+  };
+}
+
+/**
+ * A past month's only proposal: cover each overspent category (largest first) out of that month's own To budget.
+ *
+ * It costs every later month nothing. In Actual's envelope model the next month loses this month's uncovered
+ * overspending ("overspent last month") and gains this month's To budget ("from last month"). Covering X moves X
+ * from one of those to the other, so the next month's To budget, and every month after it, is unchanged. The cap is
+ * this month's own To budget, so the past month never turns overbudgeted (a red total instead of red lines).
+ * Rollover categories are left out: their overspending stays in the category, so covering it would cost next month.
+ * Plan-excluded categories are left out as everywhere else; categories the plan does not track are covered too.
+ */
+export function proposeCover(plan: Plan, snap: MonthSnapshot): Proposal {
+  checkPlan(plan, snap);
+  const planOf = new Map(plan.categories.map((c) => [c.categoryId, c]));
+  const over = snap.categories
+    .filter((c) => !c.hidden && !c.isIncome && planOf.get(c.id)?.kind !== 'excluded' && overspendOf(c) > 0)
+    .sort((a, b) => overspendOf(b) - overspendOf(a) || cmp(a.label, b.label));
+  const available = Math.max(0, snap.toBudget);
+  let left = available;
+  const lines: ProposalLine[] = over.map((cat) => {
+    const need = overspendOf(cat);
+    const give = Math.min(need, left);
+    left -= give;
+    const c = planOf.get(cat.id);
+    return {
+      categoryId: cat.id, label: cat.label, kind: c?.kind ?? 'unplanned', priority: c?.priority ?? 0,
+      planned: 0, budgeted: cat.budgeted, propose: give, unfunded: need - give, covers: give,
+    };
+  });
+  const proposed = lines.reduce((s, l) => s + l.propose, 0);
+  return {
+    mode: 'cover', month: snap.month, proposalId: proposalId(snap), available,
+    proposed, remaining: left, coversOverspend: proposed, lines,
   };
 }

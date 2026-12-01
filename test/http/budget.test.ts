@@ -93,12 +93,37 @@ test('propose: no plan -> 409 no_plan', async () => {
   expect(await errCode(r)).toBe('no_plan');
 });
 
-test('propose: past month -> 400 past_month; bad month format -> 400', async () => {
+test('propose: a past month gets a cover-only proposal; bad month format -> 400', async () => {
   savePlan();
+  const oct = snapshot('2026-10');
+  Object.assign(oct.categories.find(c => c.id === 'groc')!, { spent: -120000, balance: -20000 });
+  store.snaps.set('2026-10', oct);
   const r = await get('/propose?month=2026-10');
-  expect(r.status).toBe(400);
-  expect(await errCode(r)).toBe('past_month');
+  expect(r.status).toBe(200);
+  const b = await r.json() as any;
+  // October: groceries 200 over; biz is excluded and stays out.
+  expect(b.proposal).toMatchObject({ mode: 'cover', month: '2026-10', proposed: { formatted: '200.00' } });
+  expect(b.proposal.lines.map((l: any) => [l.categoryId, l.propose.formatted])).toEqual([['groc', '200.00']]);
+  expect(b).toMatchObject({ landed: [], expected: [] });
   expect((await get('/propose?month=nope')).status).toBe(400);
+});
+
+test('apply: a past month covers its overspending and journals a cover; anything else there is refused', async () => {
+  savePlan();
+  const oct = snapshot('2026-10');
+  Object.assign(oct.categories.find(c => c.id === 'groc')!, { spent: -120000, balance: -20000 });
+  store.snaps.set('2026-10', oct);
+  const id = ((await (await get('/propose?month=2026-10')).json()) as any).proposal.proposalId as string;
+  const base = { month: '2026-10', proposalId: id, approvedBy: 'shai' };
+  expect(await errCode(await post('/apply', { ...base, amounts: { fun: 10 } }))).toBe('bad_category');
+  expect(await errCode(await post('/apply', { ...base, amounts: { biz: 10 } }))).toBe('bad_category');
+  expect(await errCode(await post('/apply', { ...base, amounts: { groc: 200.01 } }))).toBe('over_cover');
+  expect(await errCode(await post('/apply', { ...base, proposalId: 'x', amounts: { groc: 200 } }))).toBe('stale_proposal');
+  expect(store.writes).toEqual([]);
+  const r = await post('/apply', { ...base, amounts: { groc: 200 } });
+  expect(r.status).toBe(200);
+  expect(store.writes).toEqual([{ month: '2026-10', amounts: { groc: 120000 } }]);
+  expect(readFileSync(join(dir, 'budget', 'writes.jsonl'), 'utf8')).toContain('"op":"cover"');
 });
 
 test('propose: returns lines with money(), the landed salary and excluded spend of last month', async () => {
@@ -180,7 +205,7 @@ test('apply: no plan -> 409 no_plan; past month -> 400; bad body -> 400; 3 decim
   const body = { month: '2026-11', proposalId: 'x', amounts: { rent: 1 }, approvedBy: 's' };
   expect(await errCode(await post('/apply', body))).toBe('no_plan');
   savePlan();
-  expect(await errCode(await post('/apply', { ...body, month: '2026-10' }))).toBe('past_month');
+  expect(await errCode(await post('/apply', { ...body, month: '2026-10' }))).toBe('bad_category');
   expect((await post('/apply', { month: '2026-11' })).status).toBe(400);
   expect((await post('/apply', { ...body, amounts: { rent: 1.005 } })).status).toBe(400);
   expect((await post('/apply', { ...body, amounts: { rent: -1 } })).status).toBe(400);

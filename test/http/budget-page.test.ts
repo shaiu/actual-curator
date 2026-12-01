@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { createBudgetPage, loadBudgetPage, renderBudget } from '../../src/http/budget-page.ts';
-import { PLAN_SAVED, makeBudgetApp, plan, row } from '../helpers/budget-http.ts';
+import { PLAN_SAVED, makeBudgetApp, plan, row, snapshot } from '../helpers/budget-http.ts';
 
 const auth = { authorization: 'Bearer secret' };
 const setup = (withPlan = true) => {
@@ -52,6 +52,16 @@ test('a past month shows status and no proposal', async () => {
   const v = await loadBudgetPage(s.api, { now: s.now, month: '2026-10' });
   expect(v.status?.month).toBe('2026-10');
   expect(v.proposal).toBeNull();
+});
+
+test('a past month with overspending shows the cover proposal', async () => {
+  const s = setup();
+  const oct = snapshot('2026-10');
+  Object.assign(oct.categories.find(c => c.id === 'groc')!, { spent: -120000, balance: -20000 });
+  s.store.snaps.set('2026-10', oct);
+  const v = await loadBudgetPage(s.api, { now: s.now, month: '2026-10' });
+  expect(v.proposal?.proposal.mode).toBe('cover');
+  expect(renderBudget(v, 'he')).toContain('כיסוי החריגות של החודש');
 });
 
 test('the page writes nothing', async () => {

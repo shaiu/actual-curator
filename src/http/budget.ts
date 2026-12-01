@@ -7,7 +7,7 @@ import { addMonths, currentMonth, daysInMonth, jerusalemToday, monthsBetween, pr
 import { buildEvents, type BudgetEvent, type IncomeRow, incomeStatus } from '../budget/events.ts';
 import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
 import { type Move, offPlan, type OffPlanLine, pace, type PaceLine, suggestMoves } from '../budget/pace.ts';
-import { availableFor, checkAccounts, checkPlan, fundingShortfall, PlanError, propose, proposalId } from '../budget/propose.ts';
+import { availableFor, checkAccounts, checkPlan, fundingShortfall, overspendOf, PlanError, type Proposal, propose, proposalId, proposeCover } from '../budget/propose.ts';
 import { averagedMonthList, forecast, lineSchedule } from '../budget/forecast.ts';
 import { countedSources, runway, sourceAverages } from '../budget/runway.ts';
 import { yearView } from '../budget/year.ts';
@@ -85,6 +85,12 @@ const INCOME_WINDOW_DAYS = 35;
 /** Days into the next month a past month's rows are read (covers a due date spilling over a 28-day February). */
 const GRACE_DAYS = 6;
 
+/** A proposal with every amount as money(): the shape both modes answer with. */
+const moneyProposal = (p: Proposal) => ({ ...p, available: money(p.available), proposed: money(p.proposed),
+  remaining: money(p.remaining), coversOverspend: money(p.coversOverspend),
+  lines: p.lines.map(l => ({ ...l, planned: money(l.planned), budgeted: money(l.budgeted),
+    propose: money(l.propose), unfunded: money(l.unfunded), covers: money(l.covers) })) });
+
 export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date): void {
   const { store, budget } = deps;
   const g = '/budget';
@@ -100,8 +106,10 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
   const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> =>
     schema.parse(await c.req.json().catch(() => ({})));
   const monthParam = (c: Context): string => monthSchema.parse(c.req.query('month') ?? currentMonth(now()));
+  const isPast = (month: string): boolean => month < currentMonth(now());
+  /** Past months take only a cover (see proposeCover); every other write is for this month or later. */
   const writable = (month: string): void => {
-    if (month < currentMonth(now())) throw new ApiError(400, 'past_month', `${month} is in the past and read-only`);
+    if (isPast(month)) throw new ApiError(400, 'past_month', `${month} is in the past; it only takes a cover of its overspending`);
   };
   const needPlan = (): Plan => {
     const plan = budget.plan();
@@ -171,6 +179,45 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
   /** Push to the Actual server now; a failure only delays it to the next run's sync. */
   const push = () => store.sync().catch(e => console.error(`sync after budget write failed: ${(e as Error).message}`));
 
+  /**
+   * Apply in a past month: only a cover of that month's overspending, out of its own To budget. Each amount is at
+   * most the category's overspend (a rollover, excluded, hidden or income category has none to cover), and the total
+   * at most the month's To budget, so no later month changes (see proposeCover).
+   */
+  const applyCover = async (b: z.output<typeof applyBody>, plan: Plan, snap: MonthSnapshot) => {
+    const byId = new Map(snap.categories.map(x => [x.id, x]));
+    const excluded = new Set(plan.categories.filter(x => x.kind === 'excluded').map(x => x.categoryId));
+    const coverable = (id: string) => {
+      const cat = byId.get(id);
+      return cat && !cat.hidden && !cat.isIncome && !excluded.has(id) && overspendOf(cat) > 0 ? cat : undefined;
+    };
+    const bad = Object.keys(b.amounts).filter(id => !coverable(id));
+    if (bad.length) {
+      throw new ApiError(400, 'bad_category', `${b.month} is in the past; only overspent categories can be covered there: ${bad.join(', ')}`);
+    }
+    if (b.proposalId !== proposalId(snap)) {
+      throw new ApiError(409, 'stale_proposal', 'To budget or a budgeted amount changed since the proposal; propose again');
+    }
+    const added = Object.entries(b.amounts).map(([id, shekel]) => ({ cat: byId.get(id)!, added: toMinor(shekel) }));
+    const over = added.filter(a => a.added > overspendOf(a.cat));
+    if (over.length) {
+      throw new ApiError(400, 'over_cover', `in a past month a category takes at most its overspend: ${over
+        .map(a => `${a.cat.label} ${money(overspendOf(a.cat)).formatted}`).join(', ')}`);
+    }
+    const total = added.reduce((s, a) => s + a.added, 0);
+    if (total > Math.max(0, snap.toBudget)) {
+      throw new ApiError(400, 'over_available', `covers ${money(total).formatted} but ${b.month} has only ${money(Math.max(0, snap.toBudget)).formatted} to budget`);
+    }
+    const absolute = Object.fromEntries(added.map(a => [a.cat.id, a.cat.budgeted + a.added]));
+    const entry = { op: 'cover', month: b.month, approvedBy: b.approvedBy, amounts: absolute, added: Object.fromEntries(added.map(a => [a.cat.id, a.added])) };
+    await guardedWrite(b.month, absolute, entry);
+    budget.journal(entry, now());
+    await push();
+    return { month: b.month,
+      applied: added.map(a => ({ categoryId: a.cat.id, label: a.cat.label, added: money(a.added), budgeted: money(a.cat.budgeted + a.added) })),
+      toBudget: money(snap.toBudget - total) };
+  };
+
   app.get(`${g}/plan`, c => c.json({ plan: budget.plan() }));
 
   app.put(`${g}/plan`, async c => {
@@ -185,9 +232,10 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
 
   app.get(`${g}/propose`, async c => {
     const month = monthParam(c);
-    writable(month);
     await freshSync(store);
     const { plan, snap } = await load(month);
+    // A past month gets a cover-only proposal: nothing is funded there except its own overspending.
+    if (isPast(month)) return c.json({ proposal: moneyProposal(proposeCover(plan, snap)), landed: [], expected: [], excludedSpentLastMonth: money(0) });
     const p = propose(plan, snap, await laterToBudgets(month));
     const { landed, expected } = incomeStatus(plan, month, await monthRows(month));
     // Actual throws "No budget exists for month" before its earliest month; that just means nothing was spent.
@@ -198,10 +246,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     const excluded = new Set(plan.categories.filter(x => x.kind === 'excluded').map(x => x.categoryId));
     const excludedSpent = (prev?.categories ?? []).filter(x => excluded.has(x.id)).reduce((s, x) => s - x.spent, 0);
     return c.json({
-      proposal: { ...p, available: money(p.available), proposed: money(p.proposed), remaining: money(p.remaining),
-        coversOverspend: money(p.coversOverspend),
-        lines: p.lines.map(l => ({ ...l, planned: money(l.planned), budgeted: money(l.budgeted),
-          propose: money(l.propose), unfunded: money(l.unfunded), covers: money(l.covers) })) },
+      proposal: moneyProposal(p),
       landed: landed.map(l => ({ source: l.source.name, amount: money(l.row.amount), date: l.row.date })),
       expected: expected.map(s => ({ source: s.name, expectedDay: s.expectedDay })),
       excludedSpentLastMonth: money(excludedSpent),
@@ -210,9 +255,9 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
 
   app.post(`${g}/apply`, c => exclusive(async () => {
     const b = await body(c, applyBody);
-    writable(b.month);
     await freshSync(store);
     const { plan, snap } = await load(b.month);
+    if (isPast(b.month)) return c.json(await applyCover(b, plan, snap));
     const later = await laterToBudgets(b.month);
     const byId = new Map(snap.categories.map(x => [x.id, x]));
     const excluded = new Set(plan.categories.filter(x => x.kind === 'excluded').map(x => x.categoryId));

@@ -3,6 +3,7 @@
   "status": 200,
   "body": {
     "proposal": {
+      "mode": "fund",
       "month": "2026-11",
       "proposalId": "b48b95c2c420",
       "available": {
