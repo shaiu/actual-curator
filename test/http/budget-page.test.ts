@@ -125,6 +125,19 @@ test('categories outside the plan get their own section; excluded ones are colla
   expect(renderBudget(v, 'en')).not.toContain('Not in the plan');
 });
 
+test('the not-in-the-plan hint shows only while a line is overspent, and a past month asks for a cover', () => {
+  const v = view([line('Needs / Gas ⛽', 1855, 384, 1471)], false) as any;
+  v.status.unplanned = [{ categoryId: 'yt', label: 'Fun / Youtube', spent: mny(30), balance: mny(0) }];
+  expect(renderBudget(v, 'en')).toContain('Not in the plan');
+  expect(renderBudget(v, 'en')).not.toContain('without a budget');
+  v.status.unplanned[0].balance = mny(-30);
+  v.today = '2026-12-01';
+  const past = renderBudget(v, 'en');
+  expect(past).toContain('ask the advisor to cover November&#39;s overspending');
+  expect(past).not.toContain('add these categories to the plan');
+  expect(renderBudget(v, 'he')).toContain('בקשו מהיועץ לכסות את החריגות של');
+});
+
 test('every planned, unplanned and excluded line links to its category page', async () => {
   const s = setup();
   const html = renderBudget(await loadBudgetPage(s.api, { now: s.now }), 'en');
