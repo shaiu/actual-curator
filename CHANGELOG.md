@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — cover a past month's overspending
 
 - A past month can now be covered. `GET /v1/budget/propose?month=<past>` answers with `mode: "cover"`: one line per
   overspent category (largest first), each up to its overspend, out of that month's own To budget. `POST
