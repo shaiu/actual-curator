@@ -21,6 +21,8 @@ export type StatusJson = {
 export type OffPlan = { categoryId: string; label: string; spent: Money; balance: Money };
 export type ProposalJson = {
   proposal: {
+    /** `cover` (curator 0.8+): a past month, where the only proposal is covering its overspending. */
+    mode?: 'fund' | 'cover';
     proposalId: string; available: Money; proposed: Money; remaining: Money; coversOverspend?: Money;
     lines: { label: string; priority: number; planned: Money; budgeted: Money; propose: Money; unfunded: Money; covers?: Money }[];
   };
@@ -48,12 +50,10 @@ export async function loadBudgetPage(api: ApiCall, o: { now: Date; month?: strin
   };
   const s = await read<StatusJson>(`/v1/budget/status?month=${month}`);
   if (!s.ok) return { month, today, status: null, proposal: null, error: s.code === 'no_plan' ? 'no_plan' : s.message };
-  // A proposal exists only for this month and later (past months are read-only).
+  // A past month's proposal only covers its overspending; it is shown only when there is something to cover.
   let proposal: ProposalJson | null = null;
-  if (month >= currentMonth(o.now)) {
-    const p = await read<ProposalJson>(`/v1/budget/propose?month=${month}`);
-    if (p.ok) proposal = p.body;
-  }
+  const p = await read<ProposalJson>(`/v1/budget/propose?month=${month}`);
+  if (p.ok && (month >= currentMonth(o.now) || p.body.proposal.proposed.amount > 0)) proposal = p.body;
   return { month, today, status: s.body, proposal, error: null };
 }
 
@@ -66,7 +66,7 @@ const T = {
     free: 'כסף שעוד לא קיבל תפקיד', daily: 'הוצאות שוטפות', fixed: 'חשבונות קבועים', setaside: 'חיסכון לדברים גדולים',
     left: (a: string) => `נשאר ${a}`, over: (a: string) => `חריגה ${a}`, paid: 'שולם', due: (a: string) => `ממתין ${a}`,
     spentOf: (s: string, b: string) => `${s} מתוך ${b}`, saved: (a: string) => `נצבר ${a}`,
-    proposal: 'הצעת היועץ', available: 'פנוי לחלוקה', proposedLine: (a: string) => `מוצע ${a}`,
+    proposal: 'הצעת היועץ', coverTitle: 'כיסוי החריגות של החודש', available: 'פנוי לחלוקה', proposedLine: (a: string) => `מוצע ${a}`,
     covers: 'מכסה חריגה', unfunded: 'לא מומן', noProposal: 'אין כרגע מה לחלק: כל הקווים מתוקצבים או שאין כסף פנוי.',
     approve: (id: string) => `לאישור, כתבו בקבוצת כספים: "מאשר" על הצעה #${id}`,
     income: 'הכנסות', landed: 'נכנס', expected: (d: number) => `צפוי בערך ב-${d} לחודש`,
@@ -88,7 +88,7 @@ const T = {
     free: 'Money without a job yet', daily: 'Day-to-day', fixed: 'Fixed bills', setaside: 'Saving for big things',
     left: (a: string) => `${a} left`, over: (a: string) => `${a} over`, paid: 'Paid', due: (a: string) => `${a} due`,
     spentOf: (s: string, b: string) => `${s} of ${b}`, saved: (a: string) => `${a} saved`,
-    proposal: "The advisor's proposal", available: 'Free to give', proposedLine: (a: string) => `+${a}`,
+    proposal: "The advisor's proposal", coverTitle: "Cover this month's overspending", available: 'Free to give', proposedLine: (a: string) => `+${a}`,
     covers: 'covers overspending', unfunded: 'not funded', noProposal: 'Nothing to give right now: every line is funded, or no money is free.',
     approve: (id: string) => `To approve, answer "yes" to proposal #${id} in the finance group.`,
     income: 'Income', landed: 'Landed', expected: (d: number) => `expected around the ${d}th`,
@@ -218,7 +218,7 @@ ${excluded.length ? `<details><summary>${esc(t.excludedTitle(excluded.length))}<
       const give = p.lines.filter(l => l.propose.amount > 0);
       const short = p.lines.filter(l => l.unfunded.amount > 0);
       const id = p.proposalId.slice(0, 6);
-      body.push(`<section class="proposal"><h2>${esc(t.proposal)} <span class="mute">#${esc(id)}</span></h2>
+      body.push(`<section class="proposal"><h2>${esc(p.mode === 'cover' ? t.coverTitle : t.proposal)} <span class="mute">#${esc(id)}</span></h2>
 <div class="row"><span>${esc(t.available)}</span><b>${ils(p.available.amount)}</b></div>
 ${give.length ? `<table>${give.map(l => `<tr><td>${nm(l.label)}${l.covers && l.covers.amount > 0 ? ` <small class="mute">· ${esc(t.covers)}</small>` : ''}</td>`
         + `<td class="n good">${esc(t.proposedLine(ils(l.propose.amount)))}</td></tr>`).join('')}</table>

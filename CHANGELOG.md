@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- A past month can now be covered. `GET /v1/budget/propose?month=<past>` answers with `mode: "cover"`: one line per
+  overspent category (largest first), each up to its overspend, out of that month's own To budget. `POST
+  /v1/budget/apply` for a past month accepts only such a cover (`400 bad_category` for any other category, `400
+  over_cover` above a category's overspend) and journals it as `op: "cover"`. A cover costs no later month anything:
+  the next month already lost that overspending, and gets the same amount back as last month's leftover. Rollover and
+  excluded categories are never covered. `move` still refuses a past month. Every proposal now carries `mode`
+  (`fund` for this month and later).
+- The budget page shows a past month's cover proposal when there is something to cover.
+
 ## 0.7.0 — plan by month, forecast, year view, afford and earmarks
 
 - Plan version 2. A fixed or variable line can carry `byMonth` (shekels in one calendar month), `from` and `until`; an

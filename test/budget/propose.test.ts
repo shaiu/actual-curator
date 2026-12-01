@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planSchema, type CategoryMonth, type MonthSnapshot, type PlanInput } from '../../src/budget/types.ts';
-import { PlanError, checkPlan, fundingShortfall, plannedAmount, propose, proposalId } from '../../src/budget/propose.ts';
+import { PlanError, checkPlan, fundingShortfall, plannedAmount, propose, proposalId, proposeCover } from '../../src/budget/propose.ts';
 
 const cat = (id: string, o: Partial<CategoryMonth> = {}): CategoryMonth => ({
   id, label: id, hidden: false, isIncome: false, budgeted: 0, spent: 0, balance: 0, ...o,
@@ -233,5 +233,44 @@ describe('propose covers an overspend beyond the plan (Kvish6 planned 55, spent 
     const p = plan([{ categoryId: 'kv', kind: 'variable', priority: 1, amount: 55 }]);
     const r = propose(p, snap(1000000, [cat('kv', { budgeted: 5500, spent: -12700, balance: -7200 })], '2026-11'), [1000000]);
     expect(r.lines[0]).toMatchObject({ propose: 7200, covers: 7200, unfunded: 0 });
+  });
+});
+
+describe('proposeCover (a past month)', () => {
+  const p = plan([
+    { categoryId: 'groc', kind: 'variable', priority: 2, amount: 1000 },
+    { categoryId: 'house', kind: 'variable', priority: 3, amount: 500 },
+    { categoryId: 'biz', kind: 'excluded', priority: 9 },
+  ]);
+  const cats = () => [
+    cat('groc', { budgeted: 100000, spent: -124200, balance: -24200 }),
+    cat('house', { budgeted: 0, spent: -20700, balance: -20700 }),
+    cat('unplanned', { budgeted: 0, spent: -5000, balance: -5000 }),
+    cat('biz', { budgeted: 0, spent: -90000, balance: -90000 }),
+    cat('roll', { budgeted: 0, spent: -7000, balance: -7000, carryover: true }),
+    cat('gone', { budgeted: 0, spent: -100, balance: -100, hidden: true }),
+    cat('fine', { budgeted: 50000, spent: -1000, balance: 49000 }),
+  ];
+
+  it('covers each overspent category exactly, largest first, and nothing else', () => {
+    const r = proposeCover(p, snap(2782200, cats(), '2026-11'));
+    expect(r.mode).toBe('cover');
+    expect(r.lines.map((l) => [l.categoryId, l.propose, l.covers, l.unfunded])).toEqual([
+      ['groc', 24200, 24200, 0], ['house', 20700, 20700, 0], ['unplanned', 5000, 5000, 0],
+    ]);
+    expect(r.lines[2]).toMatchObject({ kind: 'unplanned', planned: 0 });
+    expect(r).toMatchObject({ available: 2782200, proposed: 49900, coversOverspend: 49900, remaining: 2782200 - 49900 });
+  });
+
+  it('never takes more than the month\'s own To budget, so the month does not turn overbudgeted', () => {
+    const r = proposeCover(p, snap(30000, cats(), '2026-11'));
+    expect(r.lines.map((l) => [l.propose, l.unfunded])).toEqual([[24200, 0], [5800, 14900], [0, 5000]]);
+    expect(r.remaining).toBe(0);
+    expect(proposeCover(p, snap(-100, cats(), '2026-11'))).toMatchObject({ available: 0, proposed: 0 });
+  });
+
+  it('uses the plain month id, with no later months', () => {
+    const s = snap(2782200, cats(), '2026-11');
+    expect(proposeCover(p, s).proposalId).toBe(proposalId(s));
   });
 });
