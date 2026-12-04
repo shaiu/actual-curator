@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.2 — the budget page says which way the pace goes
+## Unreleased (0.8.2) — the budget page says which way the pace goes
 
 - `GET /v1/budget/status` returns `daily`: the day-to-day hero, computed once for the page and the advisor. `held` and
   `left` include balances carried from earlier months; the pace is this month's budget alone (`paceBasis:
