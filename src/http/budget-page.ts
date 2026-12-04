@@ -68,12 +68,10 @@ const T = {
     title: 'התקציב שלנו', other: 'English', dayOf: (d: number, n: number) => `יום ${d} מתוך ${n}`, whole: 'כל החודש',
     leftDaily: 'נשאר להוצאות שוטפות', ofBudget: (b: string) => `מתוך ${b} שהיו בקווים החודש`,
     heldParts: (b: string, c: string) => `${b} תקציב החודש + ${c} יתרות מחודשים קודמים`,
-    paceFaster: (a: string) => `מוציאים מהר מהקצב: ${a} יותר ממה שקצב אחיד צופה עד היום`,
-    paceSlower: (a: string) => `מוציאים לאט מהקצב: ${a} פחות ממה שקצב אחיד צופה עד היום`,
-    paceOn: 'מוציאים בקצב: בערך מה שקצב אחיד צופה עד היום',
-    paceDetail: (s: string, e: string, b: string) => `יצאו עד היום ${s}. קצב אחיד על תקציב החודש (${b}, בלי יתרות מחודשים קודמים) צופה ${e}.`,
+    paceDetail: (s: string, e: string, b: string) => `יצאו עד היום ${s}. הצפוי לפי תקציב החודש (${b}, בלי יתרות מחודשים קודמים) הוא ${e}.`,
     paceCovered: 'היתרות מחודשים קודמים עדיין מכסות את ההפרש.',
-    free: 'כסף שעוד לא קיבל תפקיד', overAssigned: 'שובץ לקווים יותר ממה שנכנס', daily: 'הוצאות שוטפות', fixed: 'חשבונות קבועים', setaside: 'חיסכון לדברים גדולים',
+    onPace: 'בקצב', overPace: (a: string) => `הוצאתם ${a} יותר מהצפוי עד היום`, underPace: (a: string) => `הוצאתם ${a} פחות מהצפוי עד היום`,
+    free: 'כסף שעוד לא קיבל תפקיד', daily: 'הוצאות שוטפות', fixed: 'חשבונות קבועים', setaside: 'חיסכון לדברים גדולים',
     left: (a: string) => `נשאר ${a}`, over: (a: string) => `חריגה ${a}`, paid: 'שולם', due: (a: string) => `ממתין ${a}`,
     spentOf: (s: string, b: string) => `${s} מתוך ${b}`, saved: (a: string) => `נצבר ${a}`,
     proposal: 'הצעת היועץ', coverTitle: 'כיסוי החריגות של החודש', available: 'פנוי לחלוקה', proposedLine: (a: string) => `מוצע ${a}`,
@@ -82,12 +80,12 @@ const T = {
     income: 'הכנסות', landed: 'נכנס', expected: (d: number) => `צפוי בערך ב-${d} לחודש`,
     moves: 'היועץ עשוי להציע העברה',
     noPlan: 'עוד אין תוכנית תקציב. היא נבנית בשיחה עם היועץ בקבוצת כספים.', error: 'לא הצלחתי לקרוא את התקציב:',
-    legend: 'הקו האנכי: כמה היה צפוי לצאת עד היום לפי תקציב החודש. אדום: חריגה מהתקציב, או מוציאים הרבה יותר מהר מהקצב. כתום: מוציאים קצת יותר מהר מהקצב, או שהתקציב נגמר.',
+    legend: 'הקו האנכי: כמה היה צפוי לצאת עד היום. אדום: חריגה מהתקציב, או מוציאים הרבה יותר מהצפוי. כתום: מוציאים קצת יותר מהצפוי, או שהתקציב נגמר.',
     unplanned: 'לא בתוכנית', unplannedHint: (m: string) => `שולם ב${m} בלי תקציב. עד שזה מכוסה, הכסף הפנוי של ${m} נראה גדול ממה שהוא. כדי לכסות, בקשו מהיועץ להוסיף את הקטגוריות לתוכנית.`,
     unplannedPastHint: (m: string) => `שולם ב${m} בלי תקציב. כדי לכסות, בקשו מהיועץ לכסות את החריגות של ${m}.`,
     excludedTitle: (n: number) => `מחוץ לתוכנית בהחלטה (${n})`, spentBal: (s: string, b: string) => `הוצא ${s} · יתרה ${b}`,
     freeHint: 'כסף שנכנס ולא שויך לשום קו. הוא עובר לחודש הבא ומשמש כרית.',
-    freeNegHint: (a: string) => `שובץ לקווים ${a} יותר ממה שנכנס. כדאי להחזיר ${a} מאחד הקווים; עד אז הסכום יורד מהכסף של החודש הבא.`,
+    freeNegHint: 'לקווים חולק יותר ממה שנכנס. החזירו את הסכום מאחד הקווים, אחרת הוא יורד מהכסף של החודש הבא.',
     leftHint: 'מה שעוד נשאר בקווי ההוצאות השוטפות, כולל יתרות מחודשים קודמים.',
     notFound: 'הקטגוריה לא נמצאה.', noTx: 'אין תנועות החודש.', back: 'חזרה לחודש',
     drift: (r: string, b: string) => `התנועות כאן מסתכמות ב-${r}; התקציב סופר ${b}.`,
@@ -97,12 +95,10 @@ const T = {
     title: 'Our budget', other: 'עברית', dayOf: (d: number, n: number) => `Day ${d} of ${n}`, whole: 'Whole month',
     leftDaily: 'Left for day-to-day', ofBudget: (b: string) => `of ${b} the lines held this month`,
     heldParts: (b: string, c: string) => `${b} budgeted this month + ${c} carried from earlier months`,
-    paceFaster: (a: string) => `Spending faster than pace: ${a} more than an even pace expects by today`,
-    paceSlower: (a: string) => `Spending slower than pace: ${a} less than an even pace expects by today`,
-    paceOn: 'Spending on pace: about what an even pace expects by today',
-    paceDetail: (s: string, e: string, b: string) => `Spent so far ${s}. An even pace on this month's budget (${b}, not counting carried balances) expects ${e}.`,
+    paceDetail: (s: string, e: string, b: string) => `Spent so far ${s}. Expected by today from this month's budget (${b}, not counting carried balances): ${e}.`,
     paceCovered: 'Balances carried from earlier months still cover the difference.',
-    free: 'Money without a job yet', overAssigned: 'Assigned more than came in', daily: 'Day-to-day', fixed: 'Fixed bills', setaside: 'Saving for big things',
+    onPace: 'On pace', overPace: (a: string) => `Spent ${a} more than expected by today`, underPace: (a: string) => `Spent ${a} less than expected by today`,
+    free: 'Money without a job yet', daily: 'Day-to-day', fixed: 'Fixed bills', setaside: 'Saving for big things',
     left: (a: string) => `${a} left`, over: (a: string) => `${a} over`, paid: 'Paid', due: (a: string) => `${a} due`,
     spentOf: (s: string, b: string) => `${s} of ${b}`, saved: (a: string) => `${a} saved`,
     proposal: "The advisor's proposal", coverTitle: "Cover this month's overspending", available: 'Free to give', proposedLine: (a: string) => `+${a}`,
@@ -111,12 +107,12 @@ const T = {
     income: 'Income', landed: 'Landed', expected: (d: number) => `expected around the ${d}th`,
     moves: 'The advisor may suggest a move',
     noPlan: 'No budget plan yet. It is built in a conversation with the advisor in the finance group.', error: 'Could not read the budget:',
-    legend: "The vertical line: what this month's budget expected to be spent by today. Red: over budget, or spending far faster than pace. Amber: spending a little faster than pace, or used up.",
+    legend: 'The vertical line: what was expected to be spent by today. Red: over budget, or spending far faster than expected. Amber: spending a little faster than expected, or used up.',
     unplanned: 'Not in the plan', unplannedHint: (m: string) => `Paid in ${m} without a budget. Until it is covered, ${m}'s free money looks bigger than it is. To cover it, ask the advisor to add these categories to the plan.`,
     unplannedPastHint: (m: string) => `Paid in ${m} without a budget. To cover it, ask the advisor to cover ${m}'s overspending.`,
     excludedTitle: (n: number) => `Left out by decision (${n})`, spentBal: (s: string, b: string) => `spent ${s} · balance ${b}`,
     freeHint: 'Money that came in and is not assigned to any line. It carries into next month as a cushion.',
-    freeNegHint: (a: string) => `You've assigned ${a} more than came in. Take ${a} back from a line; until then it comes out of next month's money.`,
+    freeNegHint: 'The lines were given more than came in. Take this much back from a line, or it comes out of next month\'s money.',
     leftHint: 'What is still in the day-to-day lines, including balances carried from earlier months.',
     notFound: 'Category not found.', noTx: 'No transactions this month.', back: 'Back to the month',
     drift: (r: string, b: string) => `These rows add up to ${r}; the budget counts ${b}.`,
@@ -184,19 +180,16 @@ export function renderBudget(v: BudgetPageData, lang: Lang): string {
     // only words them. Left and held include balances carried in; the pace is this month's budget alone, and says so.
     const d = v.status.daily;
     const gap = d.gap.amount;
-    const paceTxt = d.pace === 'faster' ? t.paceFaster(ils(gap)) : d.pace === 'slower' ? t.paceSlower(ils(-gap)) : d.pace === 'on' ? t.paceOn : '';
-    // Amber only when spending runs faster than pace and the carried-in balances do not cover it.
+    const paceTxt = d.pace === 'faster' ? t.overPace(ils(gap)) : d.pace === 'slower' ? t.underPace(ils(-gap)) : d.pace === 'on' ? t.onPace : '';
+    // Amber only when spending runs faster than expected and the carried-in balances do not cover it.
     const paceCls = d.pace === 'faster' ? (d.carryCoversGap ? 'mute' : 'warn') : 'good';
     const parts = d.carriedIn.amount !== 0 ? ` (${t.heldParts(ils(d.budgeted.amount), ils(d.carriedIn.amount))})` : '';
     const free = v.proposal?.proposal.available.amount;
-    const freeHtml = free === undefined ? '' : free < 0
-      ? `<div class="chip neg">${esc(t.overAssigned)}: <b>${ils(-free)}</b></div><p class="hint">${esc(t.freeNegHint(ils(-free)))}</p>`
-      : `<div class="chip">${esc(t.free)}: <b>${ils(free)}</b></div><p class="hint">${esc(t.freeHint)}</p>`;
     body.push(`<section class="hero"><div class="label">${esc(t.leftDaily)}</div>
 <div class="big ${d.left.amount < 0 ? 'neg' : ''}">${ils(d.left.amount)}</div><div class="sub">${esc(t.ofBudget(ils(d.held.amount)) + parts)}</div>
 <p class="hint">${esc(t.leftHint)}</p>
 ${paceTxt ? `<p class="pace ${paceCls}">${esc(paceTxt)}</p><p class="hint">${esc(t.paceDetail(ils(d.spent.amount), ils(d.expectedByToday.amount), ils(d.budgeted.amount)))}${d.carryCoversGap ? ` ${esc(t.paceCovered)}` : ''}</p>` : ''}
-${freeHtml}</section>`);
+${free !== undefined ? `<div class="chip ${free < 0 ? 'neg' : ''}">${esc(t.free)}: <b>${ils(free)}</b></div><p class="hint">${esc(free < 0 ? t.freeNegHint : t.freeHint)}</p>` : ''}</section>`);
 
     // Day-to-day: a bar per line, spent against budgeted, with today's expected mark (Copilot-style pace).
     if (daily.length) {

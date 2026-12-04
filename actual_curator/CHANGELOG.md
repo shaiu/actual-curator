@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- The budget page says plainly whether spending is running faster or slower than expected, and explains a negative
+  amount of money without a job instead of calling it a cushion.
+
 ## 0.8.1
 
 - The budget page no longer says a category outside the plan still needs covering after it was covered.

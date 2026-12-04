@@ -169,40 +169,47 @@ const dec4 = () => {
   return v;
 };
 
-test('the pace line says faster or slower, against what, and when carried balances still cover it (2026-12-04)', () => {
+test('the pace line names its basis and says when carried balances still cover it (2026-12-04)', () => {
   const en = renderBudget(dec4(), 'en');
-  expect(en).toContain('Spending faster than pace: ₪2,302 more than an even pace expects by today');
-  expect(en).toContain('Spent so far ₪4,096. An even pace on this month&#39;s budget (₪13,904, not counting carried balances) expects ₪1,794.');
+  expect(en).toContain('Spent ₪2,302 more than expected by today');
+  expect(en).toContain('Spent so far ₪4,096. Expected by today from this month&#39;s budget (₪13,904, not counting carried balances): ₪1,794.');
   expect(en).toContain('of ₪21,516 the lines held this month (₪13,904 budgeted this month + ₪7,612 carried from earlier months)');
   expect(en).toContain('Balances carried from earlier months still cover the difference.');
   expect(en).toContain('<p class="pace mute">'); // covered: not amber
   expect(en).not.toContain('ahead of');
   const he = renderBudget(dec4(), 'he');
-  expect(he).toContain('מוציאים מהר מהקצב: ₪2,302 יותר ממה שקצב אחיד צופה עד היום');
+  expect(he).toContain('הוצאתם ₪2,302 יותר מהצפוי עד היום');
   expect(he).toContain('בלי יתרות מחודשים קודמים');
   expect(he).toContain('היתרות מחודשים קודמים עדיין מכסות את ההפרש.');
 });
 
-test('faster than pace beyond the carried balances is amber; slower is green and says slower', () => {
+test('faster than expected beyond the carried balances is amber; slower is green', () => {
   const fast = dec4(); fast.status.lines = [line('Needs / Groceries', 13904, 4096, 9810, 1794)]; fast.status.daily = dailyOf(fast.status.lines, true);
   expect(fast.status.daily.carryCoversGap).toBe(false);
   const en = renderBudget(fast, 'en');
-  expect(en).toContain('<p class="pace warn">Spending faster than pace');
+  expect(en).toContain('<p class="pace warn">Spent ₪2,302 more than expected by today');
   expect(en).not.toContain('still cover the difference');
   const slow = dec4(); slow.status.lines = [line('Needs / Groceries', 13904, 1000, 12904, 1794)]; slow.status.daily = dailyOf(slow.status.lines, true);
-  expect(renderBudget(slow, 'en')).toContain('<p class="pace good">Spending slower than pace: ₪794 less than an even pace expects by today');
-  expect(renderBudget(slow, 'he')).toContain('מוציאים לאט מהקצב: ₪794 פחות');
+  expect(renderBudget(slow, 'en')).toContain('<p class="pace good">Spent ₪794 less than expected by today');
+  expect(renderBudget(slow, 'he')).toContain('הוצאתם ₪794 פחות מהצפוי עד היום');
 });
 
-test('negative money without a job says it was over-assigned, never a cushion', () => {
-  const en = renderBudget(dec4(), 'en');
-  expect(en).toContain('Assigned more than came in: <b>₪330</b>');
-  expect(en).toContain('You&#39;ve assigned ₪330 more than came in. Take ₪330 back from a line');
-  expect(en).not.toContain('as a cushion');
-  const he = renderBudget(dec4(), 'he');
-  expect(he).toContain('שובץ לקווים יותר ממה שנכנס: <b>₪330</b>');
-  expect(he).not.toContain('משמש כרית');
-  const pos = dec4(); pos.proposal.proposal.available = mny(330);
-  expect(renderBudget(pos, 'en')).toContain('Money without a job yet: <b>₪330</b>');
-  expect(renderBudget(pos, 'en')).toContain('as a cushion');
+test('the pace line says which way spending runs, and a negative free amount gets its own hint (2026-12-04)', () => {
+  // Spent 384 against 0 expected by today: spending faster than expected.
+  const fast = view([line('Needs / Gas ⛽', 1855, 384, 1471)], false) as any;
+  const en = renderBudget(fast, 'en');
+  expect(en).toContain('Spent ₪384 more than expected by today');
+  expect(en).not.toContain('ahead of');
+  expect(renderBudget(fast, 'he')).toContain('הוצאתם ₪384 יותר מהצפוי עד היום');
+  fast.status.lines[0].expectedByToday = mny(1000); fast.status.daily = dailyOf(fast.status.lines, true);
+  expect(renderBudget(fast, 'en')).toContain('Spent ₪616 less than expected by today');
+
+  fast.status.lines[0].expectedByToday = mny(0); fast.status.daily = dailyOf(fast.status.lines, true);
+  expect(en).toContain('It carries into next month as a cushion.');
+  fast.proposal.proposal.available = mny(-330);
+  const neg = renderBudget(fast, 'en');
+  expect(neg).toContain('-₪330');
+  expect(neg).toContain('The lines were given more than came in.');
+  expect(neg).not.toContain('cushion');
+  expect(renderBudget(fast, 'he')).toContain('לקווים חולק יותר ממה שנכנס.');
 });
