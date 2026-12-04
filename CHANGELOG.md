@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.2 — the pace line says which way, and a negative free amount says what to do
+
+- The budget page's pace line says "Spent ₪X more than expected by today" (or less) instead of "₪X ahead of today's
+  pace", which read as good news when it meant spending faster than expected. The legend uses the same words, and so
+  does the Hebrew.
+- When the money without a job is negative, its hint says the lines were given more than came in, and to take that
+  back from a line or it comes out of next month's money. Before, it called a shortfall a cushion for next month.
+
 ## 0.8.1 — the not-in-the-plan hint follows the numbers
 
 - The budget page's "Not in the plan" hint shows only while one of those categories is still overspent. Before, it

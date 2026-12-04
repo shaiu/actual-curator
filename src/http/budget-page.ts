@@ -62,7 +62,7 @@ const T = {
   he: {
     title: 'התקציב שלנו', other: 'English', dayOf: (d: number, n: number) => `יום ${d} מתוך ${n}`, whole: 'כל החודש',
     leftDaily: 'נשאר להוצאות שוטפות', ofBudget: (b: string) => `מתוך ${b} שהיו בקווים החודש`,
-    onPace: 'בקצב', overPace: (a: string) => `${a} מעל הקצב להיום`, underPace: (a: string) => `${a} מתחת לקצב להיום`,
+    onPace: 'בקצב', overPace: (a: string) => `הוצאתם ${a} יותר מהצפוי עד היום`, underPace: (a: string) => `הוצאתם ${a} פחות מהצפוי עד היום`,
     free: 'כסף שעוד לא קיבל תפקיד', daily: 'הוצאות שוטפות', fixed: 'חשבונות קבועים', setaside: 'חיסכון לדברים גדולים',
     left: (a: string) => `נשאר ${a}`, over: (a: string) => `חריגה ${a}`, paid: 'שולם', due: (a: string) => `ממתין ${a}`,
     spentOf: (s: string, b: string) => `${s} מתוך ${b}`, saved: (a: string) => `נצבר ${a}`,
@@ -72,11 +72,12 @@ const T = {
     income: 'הכנסות', landed: 'נכנס', expected: (d: number) => `צפוי בערך ב-${d} לחודש`,
     moves: 'היועץ עשוי להציע העברה',
     noPlan: 'עוד אין תוכנית תקציב. היא נבנית בשיחה עם היועץ בקבוצת כספים.', error: 'לא הצלחתי לקרוא את התקציב:',
-    legend: 'הקו האנכי: כמה היה צפוי לצאת עד היום. אדום: חריגה מהתקציב, או מוציאים הרבה מעל הקצב. כתום: קצת מעל הקצב, או שהתקציב נגמר.',
+    legend: 'הקו האנכי: כמה היה צפוי לצאת עד היום. אדום: חריגה מהתקציב, או מוציאים הרבה יותר מהצפוי. כתום: מוציאים קצת יותר מהצפוי, או שהתקציב נגמר.',
     unplanned: 'לא בתוכנית', unplannedHint: (m: string) => `שולם ב${m} בלי תקציב. עד שזה מכוסה, הכסף הפנוי של ${m} נראה גדול ממה שהוא. כדי לכסות, בקשו מהיועץ להוסיף את הקטגוריות לתוכנית.`,
     unplannedPastHint: (m: string) => `שולם ב${m} בלי תקציב. כדי לכסות, בקשו מהיועץ לכסות את החריגות של ${m}.`,
     excludedTitle: (n: number) => `מחוץ לתוכנית בהחלטה (${n})`, spentBal: (s: string, b: string) => `הוצא ${s} · יתרה ${b}`,
     freeHint: 'כסף שנכנס ולא שויך לשום קו. הוא עובר לחודש הבא ומשמש כרית.',
+    freeNegHint: 'לקווים חולק יותר ממה שנכנס. החזירו את הסכום מאחד הקווים, אחרת הוא יורד מהכסף של החודש הבא.',
     leftHint: 'מה שעוד נשאר בקווי ההוצאות השוטפות, כולל יתרות מחודשים קודמים.',
     notFound: 'הקטגוריה לא נמצאה.', noTx: 'אין תנועות החודש.', back: 'חזרה לחודש',
     drift: (r: string, b: string) => `התנועות כאן מסתכמות ב-${r}; התקציב סופר ${b}.`,
@@ -85,7 +86,7 @@ const T = {
   en: {
     title: 'Our budget', other: 'עברית', dayOf: (d: number, n: number) => `Day ${d} of ${n}`, whole: 'Whole month',
     leftDaily: 'Left for day-to-day', ofBudget: (b: string) => `of ${b} the lines held this month`,
-    onPace: 'On pace', overPace: (a: string) => `${a} ahead of today's pace`, underPace: (a: string) => `${a} under today's pace`,
+    onPace: 'On pace', overPace: (a: string) => `Spent ${a} more than expected by today`, underPace: (a: string) => `Spent ${a} less than expected by today`,
     free: 'Money without a job yet', daily: 'Day-to-day', fixed: 'Fixed bills', setaside: 'Saving for big things',
     left: (a: string) => `${a} left`, over: (a: string) => `${a} over`, paid: 'Paid', due: (a: string) => `${a} due`,
     spentOf: (s: string, b: string) => `${s} of ${b}`, saved: (a: string) => `${a} saved`,
@@ -95,11 +96,12 @@ const T = {
     income: 'Income', landed: 'Landed', expected: (d: number) => `expected around the ${d}th`,
     moves: 'The advisor may suggest a move',
     noPlan: 'No budget plan yet. It is built in a conversation with the advisor in the finance group.', error: 'Could not read the budget:',
-    legend: 'The vertical line: what was expected to be spent by today. Red: over budget, or far ahead of pace. Amber: a little ahead of pace, or used up.',
+    legend: 'The vertical line: what was expected to be spent by today. Red: over budget, or spending far faster than expected. Amber: spending a little faster than expected, or used up.',
     unplanned: 'Not in the plan', unplannedHint: (m: string) => `Paid in ${m} without a budget. Until it is covered, ${m}'s free money looks bigger than it is. To cover it, ask the advisor to add these categories to the plan.`,
     unplannedPastHint: (m: string) => `Paid in ${m} without a budget. To cover it, ask the advisor to cover ${m}'s overspending.`,
     excludedTitle: (n: number) => `Left out by decision (${n})`, spentBal: (s: string, b: string) => `spent ${s} · balance ${b}`,
     freeHint: 'Money that came in and is not assigned to any line. It carries into next month as a cushion.',
+    freeNegHint: 'The lines were given more than came in. Take this much back from a line, or it comes out of next month\'s money.',
     leftHint: 'What is still in the day-to-day lines, including balances carried from earlier months.',
     notFound: 'Category not found.', noTx: 'No transactions this month.', back: 'Back to the month',
     drift: (r: string, b: string) => `These rows add up to ${r}; the budget counts ${b}.`,
@@ -174,7 +176,7 @@ export function renderBudget(v: BudgetPageData, lang: Lang): string {
 <div class="big ${left < 0 ? 'neg' : ''}">${ils(left)}</div><div class="sub">${esc(t.ofBudget(ils(dHeld)))}</div>
 <p class="hint">${esc(t.leftHint)}</p>
 ${paceTxt ? `<p class="pace ${current && gap >= 10_000 ? 'warn' : 'good'}">${esc(paceTxt)}</p>` : ''}
-${free !== undefined ? `<div class="chip ${free < 0 ? 'neg' : ''}">${esc(t.free)}: <b>${ils(free)}</b></div><p class="hint">${esc(t.freeHint)}</p>` : ''}</section>`);
+${free !== undefined ? `<div class="chip ${free < 0 ? 'neg' : ''}">${esc(t.free)}: <b>${ils(free)}</b></div><p class="hint">${esc(free < 0 ? t.freeNegHint : t.freeHint)}</p>` : ''}</section>`);
 
     // Day-to-day: a bar per line, spent against budgeted, with today's expected mark (Copilot-style pace).
     if (daily.length) {

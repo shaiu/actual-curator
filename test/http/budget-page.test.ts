@@ -151,3 +151,22 @@ test('every planned, unplanned and excluded line links to its category page', as
   // Proposal lines and moves carry labels only: no link.
   expect(h).not.toMatch(/<a class="cat"[^>]*>(<bdi>)?Fun/);
 });
+
+test('the pace line says which way spending runs, and a negative free amount gets its own hint (2026-12-04)', () => {
+  // Spent 384 against 0 expected by today: spending faster than expected.
+  const fast = view([line('Needs / Gas ⛽', 1855, 384, 1471)], false) as any;
+  const en = renderBudget(fast, 'en');
+  expect(en).toContain('Spent ₪384 more than expected by today');
+  expect(en).not.toContain('ahead of');
+  expect(renderBudget(fast, 'he')).toContain('הוצאתם ₪384 יותר מהצפוי עד היום');
+  fast.status.lines[0].expectedByToday = mny(1000);
+  expect(renderBudget(fast, 'en')).toContain('Spent ₪616 less than expected by today');
+
+  expect(en).toContain('It carries into next month as a cushion.');
+  fast.proposal.proposal.available = mny(-330);
+  const neg = renderBudget(fast, 'en');
+  expect(neg).toContain('-₪330');
+  expect(neg).toContain('The lines were given more than came in.');
+  expect(neg).not.toContain('cushion');
+  expect(renderBudget(fast, 'he')).toContain('לקווים חולק יותר ממה שנכנס.');
+});
