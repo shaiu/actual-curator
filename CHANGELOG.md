@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased (0.8.3) — the pace line names its basis; the advisor reads the same figures
+## 0.8.3 — the pace line names its basis; the advisor reads the same figures
 
+- 0.8.2's version bump reached `main` without a tag, so no 0.8.2 image was built. 0.8.3 is the first published
+  release with 0.8.2's changes (below).
 - `GET /v1/budget/status` returns `daily`: the day-to-day hero, computed once for the page and the advisor. `held` and
   `left` include balances carried from earlier months; the pace is this month's budget alone (`paceBasis:
   this_month_budget`), as each line's mark already was. `pace` is `faster`, `slower`, `on` or null, and
