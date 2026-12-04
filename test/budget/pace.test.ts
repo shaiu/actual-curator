@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planSchema, type CategoryMonth, type MonthSnapshot, type PlanInput } from '../../src/budget/types.ts';
 import { PlanError } from '../../src/budget/propose.ts';
-import { offPlan, pace, slackOf, suggestMoves, takeFromSlack, type PaceLine } from '../../src/budget/pace.ts';
+import { dailyPace, offPlan, pace, slackOf, suggestMoves, takeFromSlack, type PaceLine } from '../../src/budget/pace.ts';
 
 const cat = (id: string, o: Partial<CategoryMonth> = {}): CategoryMonth => ({
   id, label: id, hidden: false, isIncome: false, budgeted: 0, spent: 0, balance: 0, ...o,
@@ -315,4 +315,15 @@ describe('slackOf and takeFromSlack', () => {
   it('takes nothing when the need is not positive', () => {
     expect(takeFromSlack(new Map([['a', 5000]]), 0, { id: 't', label: 'T' }, new Map([['a', 'A']]))).toEqual([]);
   });
+});
+
+it('dailyPace: the hero figures, the pace basis and its direction (2026-12-04)', () => {
+  const l = (budgeted: number, spent: number, balance: number, expectedByToday: number) => ({ categoryId: 'g', label: 'g',
+    kind: 'variable' as const, budgeted, spent, balance, expectedByToday, projected: spent, status: 'ok' as const });
+  const d = dailyPace([l(1_390_400, 409_600, 1_742_000, 179_400)], true);
+  expect(d).toEqual({ held: 2_151_600, budgeted: 1_390_400, carriedIn: 761_200, spent: 409_600, left: 1_742_000,
+    expectedByToday: 179_400, gap: 230_200, pace: 'faster', paceBasis: 'this_month_budget', carryCoversGap: true });
+  expect(dailyPace([l(1_390_400, 409_600, 1_742_000, 179_400)], false).pace).toBeNull();
+  expect(dailyPace([l(100_000, 50_000, 50_000, 45_000)], true).pace).toBe('on');
+  expect(dailyPace([l(100_000, 10_000, 90_000, 45_000)], true).pace).toBe('slower');
 });

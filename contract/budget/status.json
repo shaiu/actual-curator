@@ -18,6 +18,39 @@
         "formatted": "1050.00"
       }
     },
+    "daily": {
+      "held": {
+        "amount": 280000,
+        "formatted": "2800.00"
+      },
+      "budgeted": {
+        "amount": 280000,
+        "formatted": "2800.00"
+      },
+      "carriedIn": {
+        "amount": 0,
+        "formatted": "0.00"
+      },
+      "spent": {
+        "amount": 195000,
+        "formatted": "1950.00"
+      },
+      "left": {
+        "amount": 85000,
+        "formatted": "850.00"
+      },
+      "expectedByToday": {
+        "amount": 205333,
+        "formatted": "2053.33"
+      },
+      "gap": {
+        "amount": -10333,
+        "formatted": "-103.33"
+      },
+      "pace": "slower",
+      "paceBasis": "this_month_budget",
+      "carryCoversGap": false
+    },
     "lines": [
       {
         "categoryId": "rent",

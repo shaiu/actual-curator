@@ -140,3 +140,37 @@ export function offPlan(plan: Plan, snap: MonthSnapshot): { unplanned: OffPlanLi
   const order = (a: OffPlanLine, b: OffPlanLine) => b.spent - a.spent || cmp(a.label, b.label);
   return { unplanned: unplanned.sort(order), excluded: excluded.sort(order) };
 }
+
+/** Pace within this many agorot of the even pace reads as on pace (₪100), on the page and in the advisor's card. */
+export const ON_PACE_BAND = 10_000;
+
+/**
+ * The day-to-day hero, the one place its numbers are computed: the page and the advisor both read it from
+ * /v1/budget/status, so neither does the arithmetic. Day-to-day is the variable lines with money in them or spending.
+ * Two bases, on purpose, and both named here so nothing has to guess (2026-12-04: "₪2,302 ahead of today's pace" was
+ * read as slack when it meant spending faster):
+ *   held   = what the lines held this month: this month's budget plus balances carried in from earlier months. `left`
+ *            (what Actual shows as their balances) is out of this.
+ *   pace   = this month's budget only, spread evenly over the month (paceBasis `this_month_budget`). It is the same
+ *            expectedByToday each line's bar marks. Carried-in money is a cushion against overspending (ruling R7),
+ *            not money the month is planned to spend evenly, so it is left out of the pace and reported beside it.
+ * gap is spent − expectedByToday: positive means spending faster than the even pace (not slack). carryCoversGap says
+ * the carried-in balances still cover a positive gap. pace is null outside the current month.
+ */
+export type DailyPace = {
+  held: number; budgeted: number; carriedIn: number; spent: number; left: number; expectedByToday: number; gap: number;
+  pace: 'faster' | 'slower' | 'on' | null; paceBasis: 'this_month_budget'; carryCoversGap: boolean;
+};
+
+export function dailyPace(lines: PaceLine[], current: boolean): DailyPace {
+  const daily = lines.filter((l) => l.kind === 'variable' && (l.balance + l.spent !== 0 || l.spent !== 0));
+  const sum = (f: (l: PaceLine) => number) => daily.reduce((s, l) => s + f(l), 0);
+  const held = sum((l) => l.balance + l.spent), budgeted = sum((l) => l.budgeted);
+  const spent = sum((l) => l.spent), expectedByToday = sum((l) => l.expectedByToday);
+  const gap = spent - expectedByToday, carriedIn = held - budgeted;
+  const pace = !current ? null : Math.abs(gap) < ON_PACE_BAND ? 'on' as const : gap > 0 ? 'faster' as const : 'slower' as const;
+  return {
+    held, budgeted, carriedIn, spent, left: sum((l) => l.balance), expectedByToday, gap, pace,
+    paceBasis: 'this_month_budget', carryCoversGap: pace === 'faster' && gap <= carriedIn,
+  };
+}

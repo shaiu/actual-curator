@@ -129,6 +129,13 @@
         }
       ]
     },
+    "availableFrom": {
+      "thisMonthToBudget": {
+        "amount": 500000,
+        "formatted": "5000.00"
+      },
+      "limitedBy": null
+    },
     "landed": [
       {
         "source": "Salary",

@@ -12,8 +12,13 @@ export type StatusLine = {
   categoryId: string; label: string; kind: Kind; budgeted: Money; spent: Money; balance: Money;
   expectedByToday: Money; projected: Money; status: 'ok' | 'watch' | 'off';
 };
+/** The day-to-day hero, computed by the curator (budget/pace.ts dailyPace): gap > 0 means spending faster than pace. */
+export type DailyJson = {
+  held: Money; budgeted: Money; carriedIn: Money; spent: Money; left: Money; expectedByToday: Money; gap: Money;
+  pace: 'faster' | 'slower' | 'on' | null; paceBasis: 'this_month_budget'; carryCoversGap: boolean;
+};
 export type StatusJson = {
-  month: string; today: string; totals: { budgeted: Money; spent: Money; balance: Money };
+  month: string; today: string; totals: { budgeted: Money; spent: Money; balance: Money }; daily: DailyJson;
   lines: StatusLine[]; moves: { fromLabel: string; toLabel: string; amount: Money }[];
   /** Curator 0.3.3+: categories with activity that the plan does not track, and the plan's excluded ones. */
   unplanned?: OffPlan[]; excluded?: OffPlan[];
@@ -62,6 +67,9 @@ const T = {
   he: {
     title: 'התקציב שלנו', other: 'English', dayOf: (d: number, n: number) => `יום ${d} מתוך ${n}`, whole: 'כל החודש',
     leftDaily: 'נשאר להוצאות שוטפות', ofBudget: (b: string) => `מתוך ${b} שהיו בקווים החודש`,
+    heldParts: (b: string, c: string) => `${b} תקציב החודש + ${c} יתרות מחודשים קודמים`,
+    paceDetail: (s: string, e: string, b: string) => `יצאו עד היום ${s}. הצפוי לפי תקציב החודש (${b}, בלי יתרות מחודשים קודמים) הוא ${e}.`,
+    paceCovered: 'היתרות מחודשים קודמים עדיין מכסות את ההפרש.',
     onPace: 'בקצב', overPace: (a: string) => `הוצאתם ${a} יותר מהצפוי עד היום`, underPace: (a: string) => `הוצאתם ${a} פחות מהצפוי עד היום`,
     free: 'כסף שעוד לא קיבל תפקיד', daily: 'הוצאות שוטפות', fixed: 'חשבונות קבועים', setaside: 'חיסכון לדברים גדולים',
     left: (a: string) => `נשאר ${a}`, over: (a: string) => `חריגה ${a}`, paid: 'שולם', due: (a: string) => `ממתין ${a}`,
@@ -86,6 +94,9 @@ const T = {
   en: {
     title: 'Our budget', other: 'עברית', dayOf: (d: number, n: number) => `Day ${d} of ${n}`, whole: 'Whole month',
     leftDaily: 'Left for day-to-day', ofBudget: (b: string) => `of ${b} the lines held this month`,
+    heldParts: (b: string, c: string) => `${b} budgeted this month + ${c} carried from earlier months`,
+    paceDetail: (s: string, e: string, b: string) => `Spent so far ${s}. Expected by today from this month's budget (${b}, not counting carried balances): ${e}.`,
+    paceCovered: 'Balances carried from earlier months still cover the difference.',
     onPace: 'On pace', overPace: (a: string) => `Spent ${a} more than expected by today`, underPace: (a: string) => `Spent ${a} less than expected by today`,
     free: 'Money without a job yet', daily: 'Day-to-day', fixed: 'Fixed bills', setaside: 'Saving for big things',
     left: (a: string) => `${a} left`, over: (a: string) => `${a} over`, paid: 'Paid', due: (a: string) => `${a} due`,
@@ -165,17 +176,19 @@ export function renderBudget(v: BudgetPageData, lang: Lang): string {
     const saves = lines.filter(l => l.kind === 'setaside');
     const sum = (ls: StatusLine[], f: (l: StatusLine) => number) => ls.reduce((s, l) => s + f(l), 0);
 
-    // Hero: what is left for day-to-day, and pace against today.
-    // Left is what Actual shows as the lines' balances (carry-over included), out of what they held this month.
-    const dHeld = sum(daily, held), dSpent = sum(daily, l => l.spent.amount);
-    const dExpected = sum(daily, l => l.expectedByToday.amount);
-    const left = sum(daily, l => l.balance.amount), gap = dSpent - dExpected;
-    const paceTxt = !current ? '' : Math.abs(gap) < 10_000 ? t.onPace : gap > 0 ? t.overPace(ils(gap)) : t.underPace(ils(-gap));
+    // Hero: what is left for day-to-day, and pace against today. The curator computes every figure (dailyPace); the page
+    // only words them. Left and held include balances carried in; the pace is this month's budget alone, and says so.
+    const d = v.status.daily;
+    const gap = d.gap.amount;
+    const paceTxt = d.pace === 'faster' ? t.overPace(ils(gap)) : d.pace === 'slower' ? t.underPace(ils(-gap)) : d.pace === 'on' ? t.onPace : '';
+    // Amber only when spending runs faster than expected and the carried-in balances do not cover it.
+    const paceCls = d.pace === 'faster' ? (d.carryCoversGap ? 'mute' : 'warn') : 'good';
+    const parts = d.carriedIn.amount !== 0 ? ` (${t.heldParts(ils(d.budgeted.amount), ils(d.carriedIn.amount))})` : '';
     const free = v.proposal?.proposal.available.amount;
     body.push(`<section class="hero"><div class="label">${esc(t.leftDaily)}</div>
-<div class="big ${left < 0 ? 'neg' : ''}">${ils(left)}</div><div class="sub">${esc(t.ofBudget(ils(dHeld)))}</div>
+<div class="big ${d.left.amount < 0 ? 'neg' : ''}">${ils(d.left.amount)}</div><div class="sub">${esc(t.ofBudget(ils(d.held.amount)) + parts)}</div>
 <p class="hint">${esc(t.leftHint)}</p>
-${paceTxt ? `<p class="pace ${current && gap >= 10_000 ? 'warn' : 'good'}">${esc(paceTxt)}</p>` : ''}
+${paceTxt ? `<p class="pace ${paceCls}">${esc(paceTxt)}</p><p class="hint">${esc(t.paceDetail(ils(d.spent.amount), ils(d.expectedByToday.amount), ils(d.budgeted.amount)))}${d.carryCoversGap ? ` ${esc(t.paceCovered)}` : ''}</p>` : ''}
 ${free !== undefined ? `<div class="chip ${free < 0 ? 'neg' : ''}">${esc(t.free)}: <b>${ils(free)}</b></div><p class="hint">${esc(free < 0 ? t.freeNegHint : t.freeHint)}</p>` : ''}</section>`);
 
     // Day-to-day: a bar per line, spent against budgeted, with today's expected mark (Copilot-style pace).

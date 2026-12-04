@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased (0.8.3) — the pace line names its basis; the advisor reads the same figures
+
+- `GET /v1/budget/status` returns `daily`: the day-to-day hero, computed once for the page and the advisor. `held` and
+  `left` include balances carried from earlier months; the pace is this month's budget alone (`paceBasis:
+  this_month_budget`), as each line's mark already was. `pace` is `faster`, `slower`, `on` or null, and
+  `carryCoversGap` says the carried balances still cover a faster pace.
+- The page splits the held total into this month's budget and carried balances, and under the pace line says what was
+  spent, what was expected and that carried balances are not counted. A faster pace the carried balances still cover
+  is grey, not amber (the per-line rule already nets them out).
+- `GET /v1/budget/propose` returns `availableFrom`: this month's own To budget and the later month, if any, whose
+  lower To budget set `available`.
+
 ## 0.8.2 — the pace line says which way, and a negative free amount says what to do
 
 - The budget page's pace line says "Spent ₪X more than expected by today" (or less) instead of "₪X ahead of today's

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { createBudgetPage, loadBudgetPage, renderBudget } from '../../src/http/budget-page.ts';
+import { dailyPace } from '../../src/budget/pace.ts';
 import { PLAN_SAVED, makeBudgetApp, plan, row, snapshot } from '../helpers/budget-http.ts';
 
 const auth = { authorization: 'Bearer secret' };
@@ -83,12 +84,20 @@ test('GET /budget needs a Cloudflare Access sign-in, and does not exist without 
 });
 
 const mny = (n: number) => ({ amount: n * 100, formatted: n.toFixed(2) });
-const line = (label: string, budgeted: number, spent: number, balance: number) => ({ categoryId: label, label, kind: 'variable' as const,
-  budgeted: mny(budgeted), spent: mny(spent), balance: mny(balance), expectedByToday: mny(0), projected: mny(spent), status: 'ok' as const });
-const view = (lines: ReturnType<typeof line>[], proposing: boolean) => ({ month: '2026-11', today: '2026-11-21', error: null,
-  status: { month: '2026-11', today: '2026-11-21', totals: { budgeted: mny(0), spent: mny(0), balance: mny(0) }, lines,
+const line = (label: string, budgeted: number, spent: number, balance: number, expected = 0) => ({ categoryId: label, label, kind: 'variable' as const,
+  budgeted: mny(budgeted), spent: mny(spent), balance: mny(balance), expectedByToday: mny(expected), projected: mny(spent), status: 'ok' as const });
+/** The status's `daily`, as the curator computes it from these lines (agorot in, Money out). */
+const dailyOf = (lines: ReturnType<typeof line>[], current: boolean) => {
+  const d = dailyPace(lines.map(l => ({ ...l, budgeted: l.budgeted.amount, spent: l.spent.amount, balance: l.balance.amount,
+    expectedByToday: l.expectedByToday.amount, projected: l.projected.amount })), current);
+  const m = (n: number) => ({ amount: n, formatted: (n / 100).toFixed(2) });
+  return { ...d, held: m(d.held), budgeted: m(d.budgeted), carriedIn: m(d.carriedIn), spent: m(d.spent), left: m(d.left),
+    expectedByToday: m(d.expectedByToday), gap: m(d.gap) };
+};
+const view = (lines: ReturnType<typeof line>[], proposing: boolean, available = 100) => ({ month: '2026-11', today: '2026-11-21', error: null,
+  status: { month: '2026-11', today: '2026-11-21', totals: { budgeted: mny(0), spent: mny(0), balance: mny(0) }, lines, daily: dailyOf(lines, true),
     moves: [{ fromLabel: 'Needs / Gas ⛽', toLabel: 'Bills / Phone', amount: mny(80) }] },
-  proposal: { proposal: { proposalId: 'abcdef123456', available: mny(100), proposed: mny(proposing ? 50 : 0), remaining: mny(50),
+  proposal: { proposal: { proposalId: 'abcdef123456', available: mny(available), proposed: mny(proposing ? 50 : 0), remaining: mny(50),
     lines: [{ label: 'Wants / Fun', priority: 3, planned: mny(50), budgeted: mny(0), propose: mny(proposing ? 50 : 0), unfunded: mny(0) }] },
     landed: [], expected: [] } });
 
@@ -152,6 +161,39 @@ test('every planned, unplanned and excluded line links to its category page', as
   expect(h).not.toMatch(/<a class="cat"[^>]*>(<bdi>)?Fun/);
 });
 
+// 2026-12-04, day 4 of 31: ₪17,420 left of ₪21,516 held (₪13,904 budgeted + ₪7,612 carried in), ₪4,096 spent. An even
+// pace on the month's budget expects ₪1,794, so the page said "₪2,302 ahead of today's pace" and it was read as slack.
+const dec4 = () => {
+  const v = view([line('Needs / Groceries', 13904, 4096, 17420, 1794)], false, -330) as any;
+  v.month = '2026-12'; v.today = '2026-12-04'; v.status.month = '2026-12'; v.status.today = '2026-12-04';
+  return v;
+};
+
+test('the pace line names its basis and says when carried balances still cover it (2026-12-04)', () => {
+  const en = renderBudget(dec4(), 'en');
+  expect(en).toContain('Spent ₪2,302 more than expected by today');
+  expect(en).toContain('Spent so far ₪4,096. Expected by today from this month&#39;s budget (₪13,904, not counting carried balances): ₪1,794.');
+  expect(en).toContain('of ₪21,516 the lines held this month (₪13,904 budgeted this month + ₪7,612 carried from earlier months)');
+  expect(en).toContain('Balances carried from earlier months still cover the difference.');
+  expect(en).toContain('<p class="pace mute">'); // covered: not amber
+  expect(en).not.toContain('ahead of');
+  const he = renderBudget(dec4(), 'he');
+  expect(he).toContain('הוצאתם ₪2,302 יותר מהצפוי עד היום');
+  expect(he).toContain('בלי יתרות מחודשים קודמים');
+  expect(he).toContain('היתרות מחודשים קודמים עדיין מכסות את ההפרש.');
+});
+
+test('faster than expected beyond the carried balances is amber; slower is green', () => {
+  const fast = dec4(); fast.status.lines = [line('Needs / Groceries', 13904, 4096, 9810, 1794)]; fast.status.daily = dailyOf(fast.status.lines, true);
+  expect(fast.status.daily.carryCoversGap).toBe(false);
+  const en = renderBudget(fast, 'en');
+  expect(en).toContain('<p class="pace warn">Spent ₪2,302 more than expected by today');
+  expect(en).not.toContain('still cover the difference');
+  const slow = dec4(); slow.status.lines = [line('Needs / Groceries', 13904, 1000, 12904, 1794)]; slow.status.daily = dailyOf(slow.status.lines, true);
+  expect(renderBudget(slow, 'en')).toContain('<p class="pace good">Spent ₪794 less than expected by today');
+  expect(renderBudget(slow, 'he')).toContain('הוצאתם ₪794 פחות מהצפוי עד היום');
+});
+
 test('the pace line says which way spending runs, and a negative free amount gets its own hint (2026-12-04)', () => {
   // Spent 384 against 0 expected by today: spending faster than expected.
   const fast = view([line('Needs / Gas ⛽', 1855, 384, 1471)], false) as any;
@@ -159,9 +201,10 @@ test('the pace line says which way spending runs, and a negative free amount get
   expect(en).toContain('Spent ₪384 more than expected by today');
   expect(en).not.toContain('ahead of');
   expect(renderBudget(fast, 'he')).toContain('הוצאתם ₪384 יותר מהצפוי עד היום');
-  fast.status.lines[0].expectedByToday = mny(1000);
+  fast.status.lines[0].expectedByToday = mny(1000); fast.status.daily = dailyOf(fast.status.lines, true);
   expect(renderBudget(fast, 'en')).toContain('Spent ₪616 less than expected by today');
 
+  fast.status.lines[0].expectedByToday = mny(0); fast.status.daily = dailyOf(fast.status.lines, true);
   expect(en).toContain('It carries into next month as a cushion.');
   fast.proposal.proposal.available = mny(-330);
   const neg = renderBudget(fast, 'en');
