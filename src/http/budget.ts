@@ -6,7 +6,7 @@ import { afford, earmarkViews, heldByLine, lineLabels, newEarmarkId, openEarmark
 import { addMonths, currentMonth, daysInMonth, jerusalemToday, monthsBetween, previousMonth } from '../budget/dates.ts';
 import { buildEvents, type BudgetEvent, type IncomeRow, incomeStatus } from '../budget/events.ts';
 import { dataMonth, lineChanges, lineIds, lineMonth, summarize, uncategorized } from '../budget/ledger.ts';
-import { type Move, offPlan, type OffPlanLine, pace, type PaceLine, suggestMoves } from '../budget/pace.ts';
+import { dailyPace, type DailyPace, type Move, offPlan, type OffPlanLine, pace, type PaceLine, suggestMoves } from '../budget/pace.ts';
 import { availableFor, checkAccounts, checkPlan, fundingShortfall, overspendOf, PlanError, type Proposal, propose, proposalId, proposeCover } from '../budget/propose.ts';
 import { averagedMonthList, forecast, lineSchedule } from '../budget/forecast.ts';
 import { countedSources, runway, sourceAverages } from '../budget/runway.ts';
@@ -56,6 +56,8 @@ const planAmounts = (plan: Plan): number[] => [
 
 const moneyPace = (l: PaceLine) => ({ ...l, budgeted: money(l.budgeted), spent: money(l.spent), balance: money(l.balance),
   expectedByToday: money(l.expectedByToday), projected: money(l.projected) });
+const moneyDaily = (d: DailyPace) => ({ ...d, held: money(d.held), budgeted: money(d.budgeted), carriedIn: money(d.carriedIn),
+  spent: money(d.spent), left: money(d.left), expectedByToday: money(d.expectedByToday), gap: money(d.gap) });
 const moneyMove = (m: Move) => ({ ...m, amount: money(m.amount) });
 const moneyOff = (l: OffPlanLine) => ({ ...l, spent: money(l.spent), balance: money(l.balance) });
 const moneyEvent = (e: BudgetEvent) =>
@@ -160,13 +162,14 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
    * toBudget of every later month Actual has data for (up to a year ahead), in month order. A later month's To budget
    * includes this month's leftover, so what is free to give this month is the minimum across all of them.
    */
-  const laterToBudgets = async (month: string): Promise<number[]> => {
+  const laterMonthsToBudget = async (month: string): Promise<{ month: string; toBudget: number }[]> => {
     const last = addMonths(month, LOOKAHEAD_MONTHS);
     const months = (await store.budgetMonths()).filter(m => m > month && m <= last).sort();
-    const out: number[] = [];
-    for (const m of months) out.push((await store.budgetMonth(m)).toBudget);
+    const out: { month: string; toBudget: number }[] = [];
+    for (const m of months) out.push({ month: m, toBudget: (await store.budgetMonth(m)).toBudget });
     return out;
   };
+  const laterToBudgets = async (month: string): Promise<number[]> => (await laterMonthsToBudget(month)).map(l => l.toBudget);
   /** The write may have landed even though Actual did not confirm it: leave a trace (one entry per change), then surface the error. */
   const guardedWrite = async (month: string, amounts: Record<string, number>, entry: object | object[]): Promise<void> => {
     try { await store.setBudgeted(month, amounts); } catch (e) {
@@ -236,7 +239,15 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     const { plan, snap } = await load(month);
     // A past month gets a cover-only proposal: nothing is funded there except its own overspending.
     if (isPast(month)) return c.json({ proposal: moneyProposal(proposeCover(plan, snap)), landed: [], expected: [], excludedSpentLastMonth: money(0) });
-    const p = propose(plan, snap, await laterToBudgets(month));
+    const later = await laterMonthsToBudget(month);
+    const p = propose(plan, snap, later.map(l => l.toBudget));
+    // Where `available` comes from: this month's own To budget, or a later month whose To budget is lower (it already
+    // counts this month's leftover). Ausie once quoted the first while the page showed the second (2026-12-04).
+    const lowest = later.reduce<{ month: string; toBudget: number } | null>((lo, l) => (lo === null || l.toBudget < lo.toBudget ? l : lo), null);
+    const availableFrom = {
+      thisMonthToBudget: money(snap.toBudget),
+      limitedBy: lowest !== null && lowest.toBudget < snap.toBudget ? { month: lowest.month, toBudget: money(lowest.toBudget) } : null,
+    };
     const { landed, expected } = incomeStatus(plan, month, await monthRows(month));
     // Actual throws "No budget exists for month" before its earliest month; that just means nothing was spent.
     const prev = await store.budgetMonth(previousMonth(month)).catch((e: unknown) => {
@@ -247,6 +258,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     const excludedSpent = (prev?.categories ?? []).filter(x => excluded.has(x.id)).reduce((s, x) => s - x.spent, 0);
     return c.json({
       proposal: moneyProposal(p),
+      availableFrom,
       landed: landed.map(l => ({ source: l.source.name, amount: money(l.row.amount), date: l.row.date })),
       expected: expected.map(s => ({ source: s.name, expectedDay: s.expectedDay })),
       excludedSpentLastMonth: money(excludedSpent),
@@ -643,6 +655,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
     const sum = (f: (l: PaceLine) => number) => lines.reduce((s, l) => s + f(l), 0);
     return c.json({ month, today,
       totals: { budgeted: money(sum(l => l.budgeted)), spent: money(sum(l => l.spent)), balance: money(sum(l => l.balance)) },
+      daily: moneyDaily(dailyPace(lines, month === currentMonth(now()))),
       lines: lines.map(moneyPace), moves: moves.map(moneyMove), events: events.map(moneyEvent),
       unplanned: off.unplanned.map(moneyOff), excluded: off.excluded.map(moneyOff) });
   });

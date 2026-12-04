@@ -446,6 +446,16 @@ paths:
                     description: Income sources with no deposit yet this month
                     items: { type: object, properties: { source: { type: string }, expectedDay: { type: integer } } }
                   excludedSpentLastMonth: { $ref: "#/components/schemas/Money" }
+                  availableFrom:
+                    type: object
+                    description: |
+                      Where proposal.available ("money without a job yet") comes from (fund mode only). It is the lowest of this
+                      month's own To budget and every later month's To budget, since a later month's already counts this month's
+                      leftover. thisMonthToBudget is Actual's To budget for the month alone; limitedBy names the later month that
+                      set a lower figure, or null. A negative available means more was assigned than came in.
+                    properties:
+                      thisMonthToBudget: { $ref: "#/components/schemas/Money" }
+                      limitedBy: { nullable: true, type: object, properties: { month: { type: string }, toBudget: { $ref: "#/components/schemas/Money" } } }
         "400": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
@@ -756,6 +766,26 @@ paths:
                   month: { type: string }
                   today: { type: string, format: date, description: Asia/Jerusalem }
                   totals: { type: object, properties: { budgeted: { $ref: "#/components/schemas/Money" }, spent: { $ref: "#/components/schemas/Money" }, balance: { $ref: "#/components/schemas/Money" } } }
+                  daily:
+                    type: object
+                    description: |
+                      The day-to-day hero (variable lines with money or spending), computed once for the page and the advisor.
+                      held = budgeted + carriedIn (balances from earlier months); left is out of held. The pace has a different
+                      basis on purpose, paceBasis this_month_budget: expectedByToday is this month's budget spread evenly, without
+                      carried balances. gap = spent - expectedByToday; pace is faster (gap >= +100 shekels: spending faster than
+                      pace, not slack), slower, on, or null outside the current month. carryCoversGap: faster, and the carried-in
+                      balances still cover the gap.
+                    properties:
+                      held: { $ref: "#/components/schemas/Money" }
+                      budgeted: { $ref: "#/components/schemas/Money" }
+                      carriedIn: { $ref: "#/components/schemas/Money" }
+                      spent: { $ref: "#/components/schemas/Money" }
+                      left: { $ref: "#/components/schemas/Money" }
+                      expectedByToday: { $ref: "#/components/schemas/Money" }
+                      gap: { $ref: "#/components/schemas/Money" }
+                      pace: { type: string, nullable: true, enum: [faster, slower, on] }
+                      paceBasis: { type: string, enum: [this_month_budget] }
+                      carryCoversGap: { type: boolean }
                   lines: { type: array, items: { $ref: "#/components/schemas/PaceLine" } }
                   moves: { type: array, items: { $ref: "#/components/schemas/Move" } }
                   events: { type: array, items: { $ref: "#/components/schemas/BudgetEvent" } }
