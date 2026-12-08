@@ -15,6 +15,7 @@ import { jerusalemToday } from '../budget/dates.ts';
 import type { BudgetFiles } from '../budget/plan-store.ts';
 import { day30Before, freshSync, registerBudgetRoutes, ROW_LIMIT, wholeList } from './budget.ts';
 import { ApiError } from './errors.ts';
+import { queryParam } from './query.ts';
 import { bearer } from './auth.ts';
 import { exclusionResolver } from './exclusions.ts';
 import { money } from './format.ts';
@@ -150,7 +151,7 @@ export function createApp(deps: ApiDeps): Hono {
   });
 
   app.get('/report/compare', async c => {
-    const period = z.enum(['month', 'year']).default('month').parse(c.req.query('period'));
+    const period = queryParam(c, 'period', z.enum(['month', 'year']).default('month'));
     const t = now();
     const y = t.getUTCFullYear(), m = t.getUTCMonth();
     const [curFrom, prevFrom, prevTo] = period === 'month'
@@ -332,7 +333,7 @@ export function createApp(deps: ApiDeps): Hono {
   app.post('/curate/run', async c => c.json(await deps.runNow()));
 
   app.get('/decisions', async c => {
-    const since = z.string().min(4).default(new Date(now().getTime() - 864e5).toISOString()).parse(c.req.query('since'));
+    const since = queryParam(c, 'since', z.string().min(4).default(new Date(now().getTime() - 864e5).toISOString()));
     return c.json({ decisions: await log.since(since) });
   });
 

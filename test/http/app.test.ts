@@ -403,3 +403,13 @@ test('GET /rules: a payee-id rule carries payeeName', async () => {
   expect(rules.find((r: { id: string }) => r.id === 'pid').payeeName).toBe('היי ביז');
   expect(rules.find((r: { id: string }) => r.id === 'gone').payeeName).toBeUndefined();
 });
+
+test('a malformed query parameter is named in the 400, not called the body', async () => {
+  for (const [path, name] of [['/v1/report/compare?period=week', 'period'], ['/v1/decisions?since=x', 'since']] as const) {
+    const r = await app.request(path, { headers: auth });
+    expect(r.status, path).toBe(400);
+    const { error } = (await r.json()) as { error: { code: string; message: string } };
+    expect(error.code, path).toBe('bad_request');
+    expect(error.message, path).toMatch(new RegExp(`^${name}: `));
+  }
+});

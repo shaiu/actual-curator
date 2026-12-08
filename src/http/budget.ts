@@ -13,6 +13,7 @@ import { countedSources, runway, sourceAverages } from '../budget/runway.ts';
 import { yearView } from '../budget/year.ts';
 import { type Earmark, hasAgorotPrecision, type MonthSnapshot, type Plan, planInputSchema } from '../budget/types.ts';
 import { ApiError } from './errors.ts';
+import { queryParam } from './query.ts';
 import { money } from './format.ts';
 import type { ApiDeps } from './app.ts';
 
@@ -107,7 +108,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
 
   const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> =>
     schema.parse(await c.req.json().catch(() => ({})));
-  const monthParam = (c: Context): string => monthSchema.parse(c.req.query('month') ?? currentMonth(now()));
+  const monthParam = (c: Context): string => queryParam(c, 'month', monthSchema.default(currentMonth(now())));
   const isPast = (month: string): boolean => month < currentMonth(now());
   /** Past months take only a cover (see proposeCover); every other write is for this month or later. */
   const writable = (month: string): void => {
@@ -345,7 +346,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
   }));
 
   app.get(`${g}/summary`, async c => {
-    const month = monthSchema.parse(c.req.query('month'));
+    const month = monthParam(c);
     await freshSync(store);
     const current = currentMonth(now());
     const { plan } = await load(current);
@@ -364,7 +365,7 @@ export function registerBudgetRoutes(app: Hono, deps: ApiDeps, now: () => Date):
   });
 
   app.get(`${g}/history`, async c => {
-    const month = monthSchema.parse(c.req.query('month'));
+    const month = monthParam(c);
     const only = c.req.query('categoryId');
     await freshSync(store);
     const current = currentMonth(now());

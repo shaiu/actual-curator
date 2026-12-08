@@ -527,7 +527,7 @@ paths:
         outside the lines, the lines) that add up to leftOver (= carryOverOut), and linesAboveIncome (budgeted to the lines
         minus income; negative when income is more).
         budgeted and spent are positive in the normal case. uncategorized rows are in none of Actual's totals.
-      parameters: [{ name: month, in: query, required: true, schema: { type: string, example: "2026-11" } }]
+      parameters: [{ name: month, in: query, schema: { type: string, example: "2026-11", description: "YYYY-MM; default the current month" } }]
       responses:
         "200": { description: "OK: {month, partial, carryOverIn, income, lastMonthOverspent, budgeted:{lines,outside,total}, spent:{lines,outside,total}, toBudget, heldForNextMonth, carryOverOut, funding:{linesAboveIncome,steps:[{label,amount}],leftOver}, uncategorized:{in,out}}; amounts are Money" }
         "400": { $ref: "#/components/responses/Error", description: "400 bad_request / too_many_rows" }
@@ -542,7 +542,7 @@ paths:
         A change's counterpart is null when all its categories are plan lines. Otherwise it says that a move's other side
         is outside the plan's lines, or that an apply also changed categories outside them.
       parameters:
-        - { name: month, in: query, required: true, schema: { type: string, example: "2026-11" } }
+        - { name: month, in: query, schema: { type: string, example: "2026-11", description: "YYYY-MM; default the current month" } }
         - { name: categoryId, in: query, schema: { type: string } }
       responses:
         "200": { description: "OK: {months:[{month, partial, firstMonth, lines:[{categoryId,label,budgeted,change (Money or null)}], outside, total, uncategorized, changes:[{at,op,by,unconfirmed,lines:[{label,change}],counterpart}]}], missingMonths, note}; amounts are Money" }
