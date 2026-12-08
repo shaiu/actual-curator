@@ -627,6 +627,35 @@ test('summary identity: held and carry-over out are derived from Actual\'s total
   expect(store.syncs).toBeGreaterThan(0);
 });
 
+test('summary funding: every step from carried in to left over, adding up, with how far the lines are above income', async () => {
+  savePlan();
+  store.totals.set('2026-11', { carryOverIn: 100000, income: 100000, lastMonthOverspent: -5000, budgeted: 180000, spent: 20000, toBudget: 5000 });
+  const { funding, carryOverOut } = await bodyOf('/summary?month=2026-11');
+  expect(funding).toEqual({
+    linesAboveIncome: m(80000),
+    steps: [
+      { label: 'Carried in from the month before', amount: m(100000) },
+      { label: 'Income this month', amount: m(100000) },
+      { label: "The month before's overspending", amount: m(-5000) },
+      { label: "Budgeted outside the plan's lines", amount: m(0) },
+      { label: "Budgeted to the plan's lines", amount: m(-180000) },
+    ],
+    leftOver: m(15000),
+  });
+  expect(funding.leftOver).toEqual(carryOverOut);
+  expect(funding.steps.reduce((s: number, x: any) => s + x.amount.amount, 0)).toBe(funding.leftOver.amount);
+});
+
+test('summary funding: money outside the lines is named by its direction', async () => {
+  savePlan();
+  const outsideStep = async (outside: number) => {
+    store.totals.set('2026-11', { carryOverIn: 0, income: 0, lastMonthOverspent: 0, budgeted: 180000 + outside, spent: 20000, toBudget: -180000 - outside });
+    return (await bodyOf('/summary?month=2026-11')).funding.steps[3];
+  };
+  expect(await outsideStep(-4482635)).toEqual({ label: "Moved back from outside the plan's lines", amount: m(4482635) });
+  expect(await outsideStep(7000)).toEqual({ label: "Budgeted outside the plan's lines", amount: m(-7000) });
+});
+
 test('summary: lines plus outside equals the total, a negative outside figure included', async () => {
   savePlan();
   outsideSpend('2026-10', -4482635 - 0);

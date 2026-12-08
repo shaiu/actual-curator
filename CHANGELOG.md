@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.4 — the summary says where the month's budget came from; each runway estimate carries its notes
+
+- `GET /v1/budget/summary` returns `funding`: signed steps (carried in from the month before, income this month, the
+  month before's overspending, money outside the plan's lines, the plan's lines) that add up to `leftOver`
+  (= `carryOverOut`), and `linesAboveIncome` (budgeted to the lines minus income; negative when income is more).
+- `GET /v1/budget/runway` returns `atPlan.notes`: the plan-amount estimate's own complete list of notes. The top-level
+  `notes` are unchanged and belong to the recent-income estimate.
+
 ## 0.8.3 — the pace line names its basis; the advisor reads the same figures
 
 - 0.8.2's version bump reached `main` without a tag, so no 0.8.2 image was built. 0.8.3 is the first published

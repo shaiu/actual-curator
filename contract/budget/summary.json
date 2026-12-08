@@ -56,6 +56,53 @@
       "amount": 999000,
       "formatted": "9990.00"
     },
+    "funding": {
+      "linesAboveIncome": {
+        "amount": 180000,
+        "formatted": "1800.00"
+      },
+      "steps": [
+        {
+          "label": "Carried in from the month before",
+          "amount": {
+            "amount": 1180000,
+            "formatted": "11800.00"
+          }
+        },
+        {
+          "label": "Income this month",
+          "amount": {
+            "amount": 0,
+            "formatted": "0.00"
+          }
+        },
+        {
+          "label": "The month before's overspending",
+          "amount": {
+            "amount": -5000,
+            "formatted": "-50.00"
+          }
+        },
+        {
+          "label": "Moved back from outside the plan's lines",
+          "amount": {
+            "amount": 4000,
+            "formatted": "40.00"
+          }
+        },
+        {
+          "label": "Budgeted to the plan's lines",
+          "amount": {
+            "amount": -180000,
+            "formatted": "-1800.00"
+          }
+        }
+      ],
+      "leftOver": {
+        "amount": 999000,
+        "formatted": "9990.00"
+      }
+    },
     "uncategorized": {
       "in": {
         "amount": 0,

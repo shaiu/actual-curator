@@ -523,10 +523,13 @@ paths:
         One month's totals. Syncs first. "lines" are the plan's categories that are not excluded; "outside" is everything else
         as ONE combined figure with no names. to budget = carry-over in + income + last month's overspending (zero or less)
         - budgeted - held for next month. heldForNextMonth is derived from that identity; carryOverOut = toBudget + held.
+        funding is the same identity ready to quote: signed steps (carry-over in, income, the month before's overspending,
+        outside the lines, the lines) that add up to leftOver (= carryOverOut), and linesAboveIncome (budgeted to the lines
+        minus income; negative when income is more).
         budgeted and spent are positive in the normal case. uncategorized rows are in none of Actual's totals.
       parameters: [{ name: month, in: query, required: true, schema: { type: string, example: "2026-11" } }]
       responses:
-        "200": { description: "OK: {month, partial, carryOverIn, income, lastMonthOverspent, budgeted:{lines,outside,total}, spent:{lines,outside,total}, toBudget, heldForNextMonth, carryOverOut, uncategorized:{in,out}}; amounts are Money" }
+        "200": { description: "OK: {month, partial, carryOverIn, income, lastMonthOverspent, budgeted:{lines,outside,total}, spent:{lines,outside,total}, toBudget, heldForNextMonth, carryOverOut, funding:{linesAboveIncome,steps:[{label,amount}],leftOver}, uncategorized:{in,out}}; amounts are Money" }
         "400": { $ref: "#/components/responses/Error", description: "400 bad_request / too_many_rows" }
         "404": { $ref: "#/components/responses/Error", description: "404 no_data: before the first transaction month, or after the current month" }
         "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan" }
@@ -556,9 +559,10 @@ paths:
         income-category money matching no counted source, excluded categories left out. Always the current month. Syncs
         first. status: short_now (nothing available), no_gap (no month count) or
         limited; months is rounded down to one decimal and counts from next month. notes say what the estimate leaves out,
-        each "less" (may last less), "longer" (may last longer) or "always".
+        each "less" (may last less), "longer" (may last longer) or "always". The top-level notes are the recent-income
+        estimate's; atPlan.notes are the plan-amount estimate's. Each list is complete.
       responses:
-        "200": { description: "OK: {month, atPlan:{income,sources:[{source,amount}],gap,status,months,wholeMonths,lastCoveredMonth}, status, monthlyPlan, plannedLines:[{categoryId,label,monthly}], oneOffs:[{label,due}], averageIncome, incomeMonths:[{month,regular:[{source,amount}],regularTotal,other}], gap, available, carryOver:{carryOverOut,negativeBalances,stillNeeded}, shortfall (Money or null), months, wholeMonths, lastCoveredMonth, notes:[{effect,text,amount?}]}; amounts are Money" }
+        "200": { description: "OK: {month, atPlan:{income,sources:[{source,amount}],gap,status,months,wholeMonths,lastCoveredMonth,notes:[{effect,text,amount?}]}, status, monthlyPlan, plannedLines:[{categoryId,label,monthly}], oneOffs:[{label,due}], averageIncome, incomeMonths:[{month,regular:[{source,amount}],regularTotal,other}], gap, available, carryOver:{carryOverOut,negativeBalances,stillNeeded}, shortfall (Money or null), months, wholeMonths, lastCoveredMonth, notes:[{effect,text,amount?}]}; amounts are Money" }
         "400": { $ref: "#/components/responses/Error", description: "400 too_many_rows" }
         "409": { $ref: "#/components/responses/Error", description: "409 no_plan / stale_plan / not_enough_history / no_income_sources" }
         "503": { $ref: "#/components/responses/Error" }

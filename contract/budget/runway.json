@@ -24,7 +24,33 @@
       "status": "no_gap",
       "months": null,
       "wholeMonths": null,
-      "lastCoveredMonth": null
+      "lastCoveredMonth": null,
+      "notes": [
+        {
+          "effect": "less",
+          "text": "Spending outside the plan's lines is not in the monthly gap."
+        },
+        {
+          "effect": "less",
+          "text": "Uncategorized spending is not deducted.",
+          "amount": {
+            "amount": 4200,
+            "formatted": "42.00"
+          }
+        },
+        {
+          "effect": "longer",
+          "text": "Expected income \"Salary\" has not landed this month and is not counted."
+        },
+        {
+          "effect": "longer",
+          "text": "Money already in category balances is not counted."
+        },
+        {
+          "effect": "always",
+          "text": "Each line counts at this month's planned amount and each income source at its expected amount every month, whatever months the plan gives them; budget_forecast follows the plan month by month. Savings outside Actual are not counted."
+        }
+      ]
     },
     "status": "limited",
     "monthlyPlan": {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.4
+
+- The advisor can say where this month's budget came from, step by step: what carried in, what came in, last month's
+  overspending, and what went to the plan's lines, adding up to what is left.
+- Each runway estimate comes with its own notes, so the advisor can say what the plan-amount estimate leaves out.
+
 ## 0.8.3
 
 - The budget page shows how the money the lines held splits into this month's budget and what carried over from
