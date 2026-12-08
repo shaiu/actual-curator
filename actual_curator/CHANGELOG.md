@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.3
+
+- The budget page shows how the money the lines held splits into this month's budget and what carried over from
+  earlier months, and says the pace counts this month's budget only. When the carried money still covers spending
+  that runs faster than expected, the pace line is grey instead of amber.
+- 0.8.2 was never published; this release includes it.
+
 ## 0.8.2
 
 - The budget page says plainly whether spending is running faster or slower than expected, and explains a negative
