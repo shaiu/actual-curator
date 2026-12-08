@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.5 — summary and history default to the current month
+
+- `GET /v1/budget/summary` and `GET /v1/budget/history` take the current month when `month` is left out, as the other
+  budget routes do. Before, they answered 400.
+- A malformed query parameter is named in the 400 (`month: …`, `period: …`, `since: …`). Before, the message said
+  `body: …`, though no body was sent.
+
 ## 0.8.4 — the summary says where the month's budget came from; each runway estimate carries its notes
 
 - `GET /v1/budget/summary` returns `funding`: signed steps (carried in from the month before, income this month, the

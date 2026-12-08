@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.5
+
+- The advisor can ask for this month's summary and history without naming the month.
+- An error about a wrong month, period or date now names that setting.
+
 ## 0.8.4
 
 - The advisor can say where this month's budget came from, step by step: what carried in, what came in, last month's

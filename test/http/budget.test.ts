@@ -778,12 +778,12 @@ test('summary: no_data after the current month and before the first transaction 
   }
 });
 
-test('summary and history: no plan, no month and a failed sync are errors', async () => {
+test('summary and history: no plan, a malformed month and a failed sync are errors', async () => {
   for (const path of ['/summary?month=2026-11', '/history?month=2026-11']) {
     expect((await bodyOf(path, 409)).error.code).toBe('no_plan');
   }
   savePlan();
-  for (const path of ['/summary', '/history']) expect((await get(path)).status).toBe(400);
+  for (const path of ['/summary?month=2026-1', '/history?month=nov']) expect((await get(path)).status).toBe(400);
   store.failSync = true;
   expect((await bodyOf('/history?month=2026-11', 503)).error.code).toBe('sync_failed');
 });
@@ -1285,4 +1285,21 @@ test('earmark close: an earmark on a category that is no longer a line is closed
   const r = await postBody('/earmarks/em-0123456789/close', { by: 'a', reason: 'bought' });
   expect(r.earmark.line).toBeNull();
   for (const secret of SECRETS) expect(JSON.stringify(r)).not.toContain(secret);
+});
+
+test('summary and history default to the current month when month is left out', async () => {
+  savePlan();
+  store.totals.set('2026-11', { carryOverIn: 100000, income: 400000, lastMonthOverspent: 0, budgeted: 180000, spent: 20000, toBudget: 320000 });
+  expect((await bodyOf('/summary')).month).toBe('2026-11');
+  const h = await bodyOf('/history');
+  expect(h.months.at(-1).month).toBe('2026-11');
+});
+
+test('a malformed month query names the month parameter, not the body', async () => {
+  savePlan();
+  for (const path of ['/summary?month=nov', '/history?month=2026-13', '/status?month=x', '/propose?month=x']) {
+    const { error } = await bodyOf(path, 400);
+    expect(error.code, path).toBe('bad_request');
+    expect(error.message, path).toMatch(/^month: /);
+  }
 });
